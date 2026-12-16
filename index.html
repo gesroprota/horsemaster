@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Hayatım</title>
+  <meta name="theme-color" content="#c8553d">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Hayatım">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Giriş ekranı -->
+  <section id="auth" class="screen hidden">
+    <div class="auth-card">
+      <h1>Hayatım</h1>
+      <p class="muted">Günlüğün, listelerin, hepsi bir arada.</p>
+      <form id="auth-form">
+        <input id="auth-name" type="text" placeholder="Adın" class="hidden" autocomplete="name">
+        <input id="auth-email" type="email" placeholder="E-posta" required autocomplete="email">
+        <input id="auth-pass" type="password" placeholder="Şifre (en az 6 karakter)" required minlength="6" autocomplete="current-password">
+        <button type="submit" id="auth-submit" class="primary">Giriş yap</button>
+      </form>
+      <p id="auth-msg" class="msg"></p>
+      <button id="auth-toggle" class="link">Hesabın yok mu? Kayıt ol</button>
+    </div>
+  </section>
+
+  <!-- Uygulama -->
+  <section id="app" class="screen hidden">
+    <header class="top">
+      <h2 id="page-title">Günlük</h2>
+    </header>
+
+    <main>
+      <!-- GÜNLÜK -->
+      <div id="tab-gunluk" class="tab">
+        <div class="day-nav">
+          <button id="day-prev" aria-label="Önceki gün">‹</button>
+          <input type="date" id="day-input">
+          <button id="day-next" aria-label="Sonraki gün">›</button>
+        </div>
+
+        <form id="entry-form" class="card">
+          <div class="seg" id="entry-kind">
+            <button type="button" data-v="yaptim" class="on">Yaptım</button>
+            <button type="button" data-v="yapacagim">Yapmak istiyorum</button>
+          </div>
+          <textarea id="entry-text" rows="2" placeholder="Bugün ne yaptın?" required></textarea>
+          <div class="chips" id="entry-tag">
+            <button type="button" data-v="is">💼 İş</button>
+            <button type="button" data-v="sanat">🎨 Sanat</button>
+            <button type="button" data-v="spor">🏃 Spor</button>
+            <button type="button" data-v="diger">✨ Diğer</button>
+          </div>
+          <button type="submit" class="primary">Ekle</button>
+        </form>
+
+        <div class="chips filter" id="tag-filter">
+          <button type="button" data-v="" class="on">Hepsi</button>
+          <button type="button" data-v="is">💼 İş</button>
+          <button type="button" data-v="sanat">🎨 Sanat</button>
+          <button type="button" data-v="spor">🏃 Spor</button>
+          <button type="button" data-v="diger">✨ Diğer</button>
+        </div>
+
+        <h3>Bu gün yaptıklarım</h3>
+        <ul id="done-list" class="items"></ul>
+
+        <h3>Yapmak istediklerim</h3>
+        <ul id="todo-list" class="items"></ul>
+      </div>
+
+      <!-- LİSTELER -->
+      <div id="tab-listeler" class="tab hidden">
+        <div class="seg" id="list-kind">
+          <button type="button" data-v="film" class="on">🎬 Film</button>
+          <button type="button" data-v="kitap">📚 Kitap</button>
+          <button type="button" data-v="yer">📍 Yer</button>
+        </div>
+
+        <form id="item-form" class="card">
+          <input id="item-title" type="text" placeholder="Film adı" required>
+          <div class="seg small" id="item-status">
+            <button type="button" data-v="istiyorum" class="on">İzlemek istiyorum</button>
+            <button type="button" data-v="tamam">İzledim</button>
+          </div>
+          <button type="submit" class="primary">Listeye ekle</button>
+        </form>
+
+        <div class="seg small" id="status-filter">
+          <button type="button" data-v="istiyorum" class="on">İstediklerim</button>
+          <button type="button" data-v="tamam">Bitirdiklerim</button>
+        </div>
+        <ul id="item-list" class="items"></ul>
+      </div>
+
+      <!-- HESAP -->
+      <div id="tab-hesap" class="tab hidden">
+        <div class="card">
+          <p>Merhaba <b id="me-name"></b></p>
+          <p class="muted" id="me-email"></p>
+          <label class="muted" for="me-display">Görünen adın</label>
+          <input id="me-display" type="text">
+          <button id="me-save" class="primary">Kaydet</button>
+          <p id="me-msg" class="msg"></p>
+        </div>
+        <div class="card">
+          <p><b>Telefona uygulama gibi ekle</b></p>
+          <p class="muted">iPhone: Safari'de alttaki Paylaş düğmesi → "Ana Ekrana Ekle".<br>
+          Android: Chrome'da sağ üstteki üç nokta → "Ana ekrana ekle".</p>
+        </div>
+        <button id="logout" class="danger">Çıkış yap</button>
+      </div>
+    </main>
+
+    <nav class="bottom">
+      <button data-tab="gunluk" class="on">📔<span>Günlük</span></button>
+      <button data-tab="listeler">📋<span>Listeler</span></button>
+      <button data-tab="hesap">👤<span>Hesap</span></button>
+    </nav>
+  </section>
+
+  <!-- Liste öğesi düzenleme -->
+  <dialog id="item-dialog">
+    <form method="dialog" id="item-edit">
+      <h3 id="dlg-title"></h3>
+      <div class="seg small" id="dlg-status">
+        <button type="button" data-v="istiyorum">İstiyorum</button>
+        <button type="button" data-v="tamam">Bitti</button>
+      </div>
+      <label class="muted">Puanım</label>
+      <div class="stars" id="dlg-stars"></div>
+      <label class="muted" for="dlg-date">Tarih</label>
+      <input type="date" id="dlg-date">
+      <label class="muted" for="dlg-note">Notum</label>
+      <textarea id="dlg-note" rows="3"></textarea>
+      <div class="row">
+        <button value="delete" class="danger">Sil</button>
+        <button value="cancel" class="ghost">Vazgeç</button>
+        <button value="save" class="primary">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="setup-warning" class="hidden">
+    <p>Uygulama henüz veritabanına bağlanmadı. <code>config.js</code> dosyasındaki bilgiler doldurulmalı.</p>
+  </div>
+
+  <script src="vendor/supabase.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

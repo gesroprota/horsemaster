@@ -1,0 +1,321 @@
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+const { createClient } = window.supabase;
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+
+const configured = SUPABASE_URL.startsWith("https://");
+if (!configured) $("#setup-warning").classList.remove("hidden");
+const db = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// ---------- Yardımcılar ----------
+const TAGS = { is: "💼 İş", sanat: "🎨 Sanat", spor: "🏃 Spor", diger: "✨ Diğer" };
+const LISTS = {
+  film: { want: "İzlemek istiyorum", done: "İzledim", ph: "Film adı" },
+  kitap: { want: "Okumak istiyorum", done: "Okudum", ph: "Kitap adı" },
+  yer: { want: "Gitmek istiyorum", done: "Gittim", ph: "Yer adı (şehir, mekan…)" },
+};
+
+function todayStr() {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 10);
+}
+function shiftDay(s, n) {
+  const d = new Date(s + "T12:00:00");
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function niceDate(s) {
+  if (!s) return "";
+  return new Date(s + "T12:00:00").toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+// Bir grup düğmeden birini seçili yapar; seçilen değeri döndürür
+function segment(el, onChange, { toggle = false } = {}) {
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const wasOn = b.classList.contains("on");
+    el.querySelectorAll("button").forEach((x) => x.classList.remove("on"));
+    if (!(toggle && wasOn)) b.classList.add("on");
+    onChange?.(value(el));
+  });
+}
+function value(el) {
+  return el.querySelector("button.on")?.dataset.v ?? null;
+}
+function setValue(el, v) {
+  el.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.v === v));
+}
+function showError(err) {
+  console.error(err);
+  alert("Bir sorun oldu: " + (err?.message || err));
+}
+
+// ---------- Giriş ----------
+let signUpMode = false;
+let user = null;
+let started = false;
+
+$("#auth-toggle").onclick = () => {
+  signUpMode = !signUpMode;
+  $("#auth-name").classList.toggle("hidden", !signUpMode);
+  $("#auth-submit").textContent = signUpMode ? "Kayıt ol" : "Giriş yap";
+  $("#auth-toggle").textContent = signUpMode ? "Zaten hesabın var mı? Giriş yap" : "Hesabın yok mu? Kayıt ol";
+  $("#auth-msg").textContent = "";
+};
+
+$("#auth-form").onsubmit = async (e) => {
+  e.preventDefault();
+  if (!db) return;
+  const email = $("#auth-email").value.trim();
+  const password = $("#auth-pass").value;
+  $("#auth-msg").textContent = "Bekle…";
+  if (signUpMode) {
+    const display_name = $("#auth-name").value.trim();
+    const { data, error } = await db.auth.signUp({
+      email, password,
+      options: { data: { display_name }, emailRedirectTo: location.href.split("#")[0] },
+    });
+    if (error) return ($("#auth-msg").textContent = trError(error));
+    if (!data.session) $("#auth-msg").textContent = "E-postana bir onay linki gönderdik. Linke tıkla, sonra buradan giriş yap.";
+  } else {
+    const { error } = await db.auth.signInWithPassword({ email, password });
+    if (error) return ($("#auth-msg").textContent = trError(error));
+    $("#auth-msg").textContent = "";
+  }
+};
+
+function trError(error) {
+  const m = error.message || "";
+  if (m.includes("Invalid login")) return "E-posta ya da şifre yanlış.";
+  if (m.includes("Email not confirmed")) return "Önce e-postana gelen onay linkine tıklamalısın.";
+  if (m.includes("already registered")) return "Bu e-postayla zaten bir hesap var, giriş yapmayı dene.";
+  if (m.includes("Password")) return "Şifre en az 6 karakter olmalı.";
+  return m;
+}
+
+$("#logout").onclick = () => db.auth.signOut();
+
+if (db) {
+  db.auth.onAuthStateChange((_event, session) => {
+    const next = session?.user ?? null;
+    if (started && next?.id === user?.id) return;
+    started = true;
+    user = next;
+    render();
+  });
+} else {
+  $("#auth").classList.remove("hidden");
+}
+
+function render() {
+  $("#auth").classList.toggle("hidden", !!user);
+  $("#app").classList.toggle("hidden", !user);
+  if (user) {
+    loadDay();
+    loadTodos();
+    loadItems();
+    loadProfile();
+  }
+}
+
+// ---------- Sekmeler ----------
+const TITLES = { gunluk: "Günlük", listeler: "Listeler", hesap: "Hesap" };
+$$(".bottom button").forEach((b) =>
+  b.addEventListener("click", () => {
+    $$(".bottom button").forEach((x) => x.classList.toggle("on", x === b));
+    $$(".tab").forEach((t) => t.classList.toggle("hidden", t.id !== "tab-" + b.dataset.tab));
+    $("#page-title").textContent = TITLES[b.dataset.tab];
+    window.scrollTo(0, 0);
+  })
+);
+
+// ---------- Günlük ----------
+let day = todayStr();
+let tagFilter = "";
+$("#day-input").value = day;
+$("#day-input").onchange = (e) => { day = e.target.value || todayStr(); loadDay(); };
+$("#day-prev").onclick = () => { day = shiftDay(day, -1); $("#day-input").value = day; loadDay(); };
+$("#day-next").onclick = () => { day = shiftDay(day, 1); $("#day-input").value = day; loadDay(); };
+
+segment($("#entry-kind"), (v) => {
+  $("#entry-text").placeholder = v === "yaptim" ? "Bugün ne yaptın?" : "Ne yapmak istiyorsun?";
+});
+segment($("#entry-tag"), null, { toggle: true });
+segment($("#tag-filter"), (v) => { tagFilter = v || ""; loadDay(); loadTodos(); });
+
+$("#entry-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("#entry-text").value.trim();
+  if (!text) return;
+  const kind = value($("#entry-kind"));
+  const { error } = await db.from("entries").insert({ kind, text, tag: value($("#entry-tag")), day });
+  if (error) return showError(error);
+  $("#entry-text").value = "";
+  setValue($("#entry-tag"), null);
+  kind === "yaptim" ? loadDay() : loadTodos();
+};
+
+function entryRow(r, { checkable }) {
+  const meta = [r.tag ? TAGS[r.tag] : null, checkable ? niceDate(r.day) : null].filter(Boolean).join(" · ");
+  return `<li class="${r.done ? "done" : ""}" data-id="${r.id}">
+    ${checkable ? `<button class="check" data-act="toggle" aria-label="Tamamlandı"></button>` : ""}
+    <div class="body"><div class="text">${esc(r.text)}</div>${meta ? `<div class="meta">${meta}</div>` : ""}</div>
+    <button class="del" data-act="del" aria-label="Sil">✕</button>
+  </li>`;
+}
+
+async function loadDay() {
+  let q = db.from("entries").select("*").eq("kind", "yaptim").eq("day", day).order("created_at");
+  if (tagFilter) q = q.eq("tag", tagFilter);
+  const { data, error } = await q;
+  if (error) return showError(error);
+  $("#done-list").innerHTML = data.length
+    ? data.map((r) => entryRow(r, { checkable: false })).join("")
+    : `<li class="empty">${day === todayStr() ? "Bugün için henüz bir şey yazmadın." : "Bu gün için kayıt yok."}</li>`;
+}
+
+async function loadTodos() {
+  let q = db.from("entries").select("*").eq("kind", "yapacagim").order("done").order("created_at", { ascending: false }).limit(100);
+  if (tagFilter) q = q.eq("tag", tagFilter);
+  const { data, error } = await q;
+  if (error) return showError(error);
+  $("#todo-list").innerHTML = data.length
+    ? data.map((r) => entryRow(r, { checkable: true })).join("")
+    : `<li class="empty">Yapmak istediğin bir şey ekle.</li>`;
+}
+
+for (const sel of ["#done-list", "#todo-list"]) {
+  $(sel).addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const li = btn.closest("li");
+    const id = li.dataset.id;
+    if (btn.dataset.act === "del") {
+      if (!confirm("Silinsin mi?")) return;
+      const { error } = await db.from("entries").delete().eq("id", id);
+      if (error) return showError(error);
+    } else {
+      const { error } = await db.from("entries").update({ done: !li.classList.contains("done") }).eq("id", id);
+      if (error) return showError(error);
+    }
+    sel === "#done-list" ? loadDay() : loadTodos();
+  });
+}
+
+// ---------- Listeler ----------
+let listKind = "film";
+let statusFilter = "istiyorum";
+let itemsCache = [];
+
+function updateListLabels() {
+  const L = LISTS[listKind];
+  $("#item-title").placeholder = L.ph;
+  $("#item-status").querySelector('[data-v="istiyorum"]').textContent = L.want;
+  $("#item-status").querySelector('[data-v="tamam"]').textContent = L.done;
+  $("#dlg-status").querySelector('[data-v="istiyorum"]').textContent = L.want;
+  $("#dlg-status").querySelector('[data-v="tamam"]').textContent = L.done;
+}
+segment($("#list-kind"), (v) => { listKind = v; updateListLabels(); loadItems(); });
+segment($("#item-status"));
+segment($("#status-filter"), (v) => { statusFilter = v; loadItems(); });
+segment($("#dlg-status"));
+
+$("#item-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const title = $("#item-title").value.trim();
+  if (!title) return;
+  const status = value($("#item-status"));
+  const { error } = await db.from("list_items").insert({
+    list: listKind, title, status, done_on: status === "tamam" ? todayStr() : null,
+  });
+  if (error) return showError(error);
+  $("#item-title").value = "";
+  if (status !== statusFilter) { statusFilter = status; setValue($("#status-filter"), status); }
+  loadItems();
+};
+
+async function loadItems() {
+  const { data, error } = await db.from("list_items").select("*")
+    .eq("list", listKind).eq("status", statusFilter)
+    .order(statusFilter === "tamam" ? "done_on" : "created_at", { ascending: false, nullsFirst: false });
+  if (error) return showError(error);
+  itemsCache = data;
+  $("#item-list").innerHTML = data.length
+    ? data.map((r) => {
+        const meta = [r.rating ? "★".repeat(r.rating) : null, r.done_on && r.status === "tamam" ? niceDate(r.done_on) : null, r.note ? esc(r.note) : null]
+          .filter(Boolean).join(" · ");
+        return `<li class="clickable" data-id="${r.id}"><div class="body"><div class="text">${esc(r.title)}</div>${meta ? `<div class="meta">${meta}</div>` : ""}</div></li>`;
+      }).join("")
+    : `<li class="empty">Bu liste şimdilik boş.</li>`;
+}
+
+// Düzenleme penceresi
+let editing = null;
+let stars = 0;
+function drawStars() {
+  $("#dlg-stars").innerHTML = [1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}">${n <= stars ? "★" : "☆"}</button>`).join("");
+}
+$("#dlg-stars").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const n = Number(b.dataset.n);
+  stars = stars === n ? 0 : n;
+  drawStars();
+});
+$("#item-list").addEventListener("click", (e) => {
+  const li = e.target.closest("li[data-id]");
+  if (!li) return;
+  editing = itemsCache.find((r) => r.id === li.dataset.id);
+  $("#dlg-title").textContent = editing.title;
+  setValue($("#dlg-status"), editing.status);
+  stars = editing.rating || 0;
+  drawStars();
+  $("#dlg-date").value = editing.done_on || "";
+  $("#dlg-note").value = editing.note || "";
+  $("#item-dialog").showModal();
+});
+$("#item-dialog").addEventListener("close", async () => {
+  const action = $("#item-dialog").returnValue;
+  if (!editing) return;
+  const id = editing.id;
+  editing = null;
+  if (action === "delete") {
+    if (!confirm("Listeden silinsin mi?")) return;
+    const { error } = await db.from("list_items").delete().eq("id", id);
+    if (error) return showError(error);
+  } else if (action === "save") {
+    const status = value($("#dlg-status"));
+    const { error } = await db.from("list_items").update({
+      status,
+      rating: stars || null,
+      note: $("#dlg-note").value.trim() || null,
+      done_on: $("#dlg-date").value || (status === "tamam" ? todayStr() : null),
+    }).eq("id", id);
+    if (error) return showError(error);
+  } else return;
+  loadItems();
+});
+
+// ---------- Hesap ----------
+async function loadProfile() {
+  $("#me-email").textContent = user.email;
+  const { data } = await db.from("profiles").select("display_name").eq("id", user.id).maybeSingle();
+  const name = data?.display_name || user.email.split("@")[0];
+  $("#me-name").textContent = name;
+  $("#me-display").value = name;
+}
+$("#me-save").onclick = async () => {
+  const display_name = $("#me-display").value.trim();
+  const { error } = await db.from("profiles").upsert({ id: user.id, display_name });
+  if (error) return showError(error);
+  $("#me-name").textContent = display_name;
+  $("#me-msg").textContent = "Kaydedildi ✓";
+  setTimeout(() => ($("#me-msg").textContent = ""), 2000);
+};
