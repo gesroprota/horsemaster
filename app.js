@@ -132,7 +132,7 @@ const VIEWS = {
   ozel:    { title: "Özel günler", tab: "yakinda", icon: "🎂",
              text: "Doğum günleri, yıldönümleri ve önemli tarihler burada olacak. Yakında!" },
   seyahat: { title: "Seyahat", tab: "listeler", list: "yer",
-             note: "✈️ Yakında burada: tatil günlerine göre öneriler, ucuz uçak bileti ve konaklama araması, gezi planı ve gittiğin yerleri işaretleyeceğin bir dünya küresi. Şimdilik gitmek istediğin ve gittiğin yerleri ekleyebilirsin." },
+             note: "✈️ Yakında burada: ucuz uçak bileti ve konaklama araması, gezi planı ve gittiğin yerleri işaretleyeceğin bir dünya küresi." },
   kitap:   { title: "Kitaplar", tab: "listeler", list: "kitap" },
   film:    { title: "Filmler", tab: "listeler", list: "film" },
   sinema:  { title: "Sinema", tab: "sinema" },
@@ -167,6 +167,8 @@ function showView(name) {
   if (v.tab === "sinema") loadCinema();
   if (v.tab === "listeler") {
     listKind = v.list;
+    $("#holidays").classList.toggle("hidden", name !== "seyahat");
+    if (name === "seyahat") loadHolidays();
     $("#list-note").textContent = v.note || "";
     $("#list-note").classList.toggle("hidden", !v.note);
     updateListLabels();
@@ -436,3 +438,105 @@ $("#mv-add").addEventListener("click", async (e) => {
   $("#mv-msg").textContent = "Film listene eklendi ✓";
   setTimeout(() => $("#movie-dialog").close(), 900);
 });
+
+// ---------- Tatil takvimi ----------
+const DAY = 86400000;
+const iso = (t) => new Date(t).toISOString().slice(0, 10);
+const tms = (s) => Date.parse(s + "T00:00:00Z");
+const weekday = (t) => new Date(t).getUTCDay(); // 0 pazar, 6 cumartesi
+const fmtD = (t) => new Date(t).toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "short", timeZone: "UTC" });
+const fmtRange = (a, b) => a === b ? fmtD(a) : `${fmtD(a)} – ${fmtD(b)}`;
+let holidayData = null;
+let holidayShowAll = false;
+
+async function fetchHolidays() {
+  if (holidayData) return holidayData;
+  const y = new Date().getFullYear();
+  const lists = await Promise.all([y, y + 1].map(async (yr) => {
+    const r = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${yr}/TR`);
+    if (!r.ok) throw new Error("Tatil bilgisi alınamadı");
+    return r.json();
+  }));
+  const map = new Map();
+  for (const h of lists.flat()) {
+    const name = h.localName.replace(/\s*\(Tentative Date\)/i, "");
+    const prev = map.get(h.date);
+    map.set(h.date, { date: h.date, names: prev ? [...prev.names, name] : [name], tentative: /Tentative/i.test(h.localName) || (prev && prev.tentative) });
+  }
+  holidayData = [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
+  return holidayData;
+}
+
+function buildBlocks(hols) {
+  const off = new Set(hols.map((h) => h.date));
+  const isOff = (t) => off.has(iso(t)) || weekday(t) === 0 || weekday(t) === 6;
+  // Ardışık resmi tatil günlerini (arada sadece hafta sonu olanlar dahil) grupla
+  const groups = [];
+  for (const h of hols) {
+    const t = tms(h.date);
+    const g = groups[groups.length - 1];
+    if (g) {
+      let gap = true;
+      for (let x = g.end + DAY; x < t; x += DAY) if (!isOff(x)) { gap = false; break; }
+      if (gap) { g.end = t; g.items.push(h); continue; }
+    }
+    groups.push({ start: t, end: t, items: [h] });
+  }
+  return groups.map((g) => {
+    let s = g.start, e = g.end;
+    while (isOff(s - DAY)) s -= DAY;
+    while (isOff(e + DAY)) e += DAY;
+    const base = { s, e, len: (e - s) / DAY + 1 };
+    // İzinle uzatma önerileri: en fazla 5 iş günü izin
+    const tips = [];
+    let bestLen = base.len;
+    for (let k = 1; k <= 5; k++) {
+      let best = null;
+      for (let a = s - 9 * DAY; a <= s; a += DAY) {
+        for (let b = e; b <= e + 9 * DAY; b += DAY) {
+          let work = 0;
+          for (let x = a; x <= b; x += DAY) if (!isOff(x)) work++;
+          if (work > k) break;
+          // pencerenin uçları tatil/hafta sonuna dayanmalı ki boşa izin harcanmasın
+          let aa = a, bb = b;
+          while (isOff(aa - DAY)) aa -= DAY;
+          while (isOff(bb + DAY)) bb += DAY;
+          const len = (bb - aa) / DAY + 1;
+          if (work === k && (!best || len > best.len)) best = { s: aa, e: bb, len, k };
+        }
+      }
+      if (best && best.len > bestLen + k) { tips.push(best); bestLen = best.len; }
+      if (tips.length >= 2) break;
+    }
+    const names = [...new Set(g.items.flatMap((h) => h.names.map((n) => n.replace(/\s*\d+\.\s*Gün/i, ""))))];
+    const arifeT = g.start - DAY;
+    const arife = /Ramazan|Kurban/.test(names.join(" ")) && !isOff(arifeT) ? fmtD(arifeT) : null;
+    return { name: names.join(" + "), s, e, len: base.len, hs: g.start, he: g.end, tips, tentative: g.items.some((h) => h.tentative), arife };
+  });
+}
+
+async function loadHolidays() {
+  const box = $("#holiday-list");
+  if (!holidayData) box.innerHTML = `<p class="muted">Yükleniyor…</p>`;
+  try {
+    const hols = await fetchHolidays();
+    const today = tms(todayStr());
+    const blocks = buildBlocks(hols).filter((b) => b.e >= today);
+    const shown = holidayShowAll ? blocks : blocks.slice(0, 4);
+    box.innerHTML = shown.map((b) => `
+      <div class="hol">
+        ${b.tentative ? `<span class="soon-tag">tarih tahmini</span>` : ""}
+        <div class="hn">${esc(b.name)}</div>
+        <div class="hd">${fmtRange(b.hs, b.he)}</div>
+        <div class="hd">Hafta sonuyla birlikte <span class="days">${b.len} gün</span> tatil${b.len > 1 ? `: ${fmtRange(b.s, b.e)}` : ""}</div>
+        ${b.arife ? `<div class="hd">Arife (${b.arife}) yarım gün tatil.</div>` : ""}
+        ${b.tips.map((t) => `<div class="tip">💡 <b>${t.k} gün izin</b> alırsan <b>${t.len} gün</b> tatil yapabilirsin: ${fmtRange(t.s, t.e)}</div>`).join("")}
+      </div>`).join("") +
+      (blocks.length > 4 ? `<button class="more-btn" id="hol-more">${holidayShowAll ? "Daha az göster" : "Tüm yılı göster"}</button>` : "");
+    const more = $("#hol-more");
+    if (more) more.onclick = () => { holidayShowAll = !holidayShowAll; loadHolidays(); };
+  } catch (err) {
+    console.error(err);
+    box.innerHTML = `<p class="muted">Tatil takvimi yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.</p>`;
+  }
+}
