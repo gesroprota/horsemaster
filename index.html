@@ -120,6 +120,16 @@
         <ul id="item-list" class="items"></ul>
       </div>
 
+      <!-- SİNEMA -->
+      <div id="tab-sinema" class="tab hidden">
+        <div class="seg small" id="cinema-kind">
+          <button type="button" data-v="now_playing" class="on">Vizyonda</button>
+          <button type="button" data-v="upcoming">Yakında gelecek</button>
+        </div>
+        <p id="cinema-msg" class="muted"></p>
+        <div id="cinema-grid" class="poster-grid"></div>
+      </div>
+
       <!-- YAKINDA -->
       <div id="tab-yakinda" class="tab hidden">
         <div class="card soon">
@@ -166,6 +176,25 @@
         <button value="delete" class="danger">Sil</button>
         <button value="cancel" class="ghost">Vazgeç</button>
         <button value="save" class="primary">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Film detayı -->
+  <dialog id="movie-dialog">
+    <form method="dialog">
+      <div class="movie-head">
+        <img id="mv-poster" alt="">
+        <div>
+          <h3 id="mv-title"></h3>
+          <p class="muted" id="mv-meta"></p>
+        </div>
+      </div>
+      <p id="mv-overview" class="overview"></p>
+      <p id="mv-msg" class="msg"></p>
+      <div class="row">
+        <button value="close" class="ghost">Kapat</button>
+        <button value="add" class="primary" id="mv-add">İzlemek istiyorum</button>
       </div>
     </form>
   </dialog>

@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, TMDB_API_KEY } from "./config.js";
 const { createClient } = window.supabase;
 
 const $ = (s) => document.querySelector(s);
@@ -135,8 +135,7 @@ const VIEWS = {
              note: "✈️ Yakında burada: tatil günlerine göre öneriler, ucuz uçak bileti ve konaklama araması, gezi planı ve gittiğin yerleri işaretleyeceğin bir dünya küresi. Şimdilik gitmek istediğin ve gittiğin yerleri ekleyebilirsin." },
   kitap:   { title: "Kitaplar", tab: "listeler", list: "kitap" },
   film:    { title: "Filmler", tab: "listeler", list: "film" },
-  sinema:  { title: "Sinema", tab: "yakinda", icon: "🍿",
-             text: "Vizyondaki filmler burada listelenecek. Yakında!" },
+  sinema:  { title: "Sinema", tab: "sinema" },
   hesap:   { title: "Hesap", tab: "hesap" },
 };
 let currentView = "gunluk";
@@ -165,6 +164,7 @@ function showView(name) {
     setValue($("#entry-tag"), v.tag || null);
     if (user) { loadDay(); loadTodos(); }
   }
+  if (v.tab === "sinema") loadCinema();
   if (v.tab === "listeler") {
     listKind = v.list;
     $("#list-note").textContent = v.note || "";
@@ -362,3 +362,77 @@ $("#me-save").onclick = async () => {
 };
 
 updateListLabels();
+
+// ---------- Sinema ----------
+let cinemaKind = "now_playing";
+let cinemaCache = {};
+let movies = [];
+let currentMovie = null;
+const IMG = "https://image.tmdb.org/t/p/";
+
+segment($("#cinema-kind"), (v) => { cinemaKind = v; loadCinema(); });
+
+async function loadCinema() {
+  $("#cinema-msg").textContent = "Yükleniyor…";
+  try {
+    if (!cinemaCache[cinemaKind]) {
+      const all = [];
+      for (const page of [1, 2]) {
+        const url = `https://api.themoviedb.org/3/movie/${cinemaKind}?language=tr-TR&region=TR&page=${page}&api_key=${TMDB_API_KEY}`;
+        const r = await fetch(url);
+        if (!r.ok) throw new Error("Film bilgileri alınamadı (" + r.status + ")");
+        const j = await r.json();
+        all.push(...j.results);
+        if (page >= j.total_pages) break;
+      }
+      const seen = new Set();
+      cinemaCache[cinemaKind] = all.filter((m) => !seen.has(m.id) && seen.add(m.id));
+    }
+    movies = cinemaCache[cinemaKind].slice();
+    if (cinemaKind === "upcoming") {
+      const t = todayStr();
+      movies = movies.filter((m) => (m.release_date || "") >= t).sort((a, b) => a.release_date.localeCompare(b.release_date));
+    } else {
+      movies.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+    }
+    $("#cinema-msg").textContent = movies.length
+      ? (cinemaKind === "now_playing" ? "Türkiye'de şu an sinemalarda olan filmler. Bir filme dokun, detayını gör ve listene ekle." : "Önümüzdeki günlerde vizyona girecek filmler.")
+      : "Şu an gösterilecek film bulunamadı.";
+    $("#cinema-grid").innerHTML = movies.map((m, i) => `
+      <button class="poster" data-i="${i}">
+        ${m.poster_path ? `<img loading="lazy" src="${IMG}w342${m.poster_path}" alt="">` : `<div class="noimg">🎬</div>`}
+        <div class="pt">${esc(m.title)}
+          <div class="pm">${m.vote_average ? `<span class="badge">★ ${m.vote_average.toFixed(1)}</span> · ` : ""}${niceDate(m.release_date)}</div>
+        </div>
+      </button>`).join("");
+  } catch (err) {
+    console.error(err);
+    $("#cinema-msg").textContent = "Filmler yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.";
+  }
+}
+
+$("#cinema-grid").addEventListener("click", (e) => {
+  const b = e.target.closest(".poster");
+  if (!b) return;
+  currentMovie = movies[Number(b.dataset.i)];
+  const m = currentMovie;
+  $("#mv-poster").src = m.poster_path ? IMG + "w185" + m.poster_path : "";
+  $("#mv-poster").classList.toggle("hidden", !m.poster_path);
+  $("#mv-title").textContent = m.title;
+  $("#mv-meta").textContent = [m.original_title !== m.title ? m.original_title : null, niceDate(m.release_date), m.vote_average ? "★ " + m.vote_average.toFixed(1) : null].filter(Boolean).join(" · ");
+  $("#mv-overview").textContent = m.overview || "Açıklama yok.";
+  $("#mv-msg").textContent = "";
+  $("#movie-dialog").showModal();
+});
+
+$("#mv-add").addEventListener("click", async (e) => {
+  e.preventDefault();
+  if (!currentMovie) return;
+  const title = currentMovie.title;
+  const { data: existing } = await db.from("list_items").select("id").eq("list", "film").eq("title", title).limit(1);
+  if (existing && existing.length) { $("#mv-msg").textContent = "Bu film zaten listende ✓"; return; }
+  const { error } = await db.from("list_items").insert({ list: "film", title, status: "istiyorum", note: "Sinemada" });
+  if (error) return showError(error);
+  $("#mv-msg").textContent = "Film listene eklendi ✓";
+  setTimeout(() => $("#movie-dialog").close(), 900);
+});
