@@ -132,7 +132,7 @@ const VIEWS = {
   ozel:    { title: "Özel günler", tab: "yakinda", icon: "🎂",
              text: "Doğum günleri, yıldönümleri ve önemli tarihler burada olacak. Yakında!" },
   seyahat: { title: "Seyahat", tab: "listeler", list: "yer",
-             note: "✈️ Yakında burada: ucuz uçak bileti ve konaklama araması, gezi planı ve gittiğin yerleri işaretleyeceğin bir dünya küresi." },
+             note: "✈️ Yakında burada: ucuz uçak bileti ve konaklama araması ve gittiğin yerleri işaretleyeceğin bir dünya küresi." },
   kitap:   { title: "Kitaplar", tab: "listeler", list: "kitap" },
   film:    { title: "Filmler", tab: "listeler", list: "film" },
   sinema:  { title: "Sinema", tab: "sinema" },
@@ -168,6 +168,8 @@ function showView(name) {
   if (v.tab === "listeler") {
     listKind = v.list;
     $("#holidays").classList.toggle("hidden", name !== "seyahat");
+    $("#trip-area").classList.toggle("hidden", name !== "seyahat");
+    if (name === "seyahat") loadTrips();
     if (name === "seyahat") loadHolidays();
     $("#list-note").textContent = v.note || "";
     $("#list-note").classList.toggle("hidden", !v.note);
@@ -540,3 +542,335 @@ async function loadHolidays() {
     box.innerHTML = `<p class="muted">Tatil takvimi yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.</p>`;
   }
 }
+
+// ---------- Gezi planı ----------
+const GEO = "https://geocoding-api.open-meteo.com/v1";
+const WV = "https://en.wikivoyage.org/w/api.php?origin=*&format=json&formatversion=2&redirects=1";
+const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+const MONTHS_LONG = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const flag = (cc) => cc ? cc.toUpperCase().replace(/./g, (c) => String.fromCodePoint(127397 + c.charCodeAt(0))) : "📍";
+
+let trip = null;          // açık olan plan
+let suggestions = [];
+let suggTimer = null;
+let suggIndex = -1;
+
+$("#trip-search").addEventListener("input", (e) => {
+  clearTimeout(suggTimer);
+  const q = e.target.value.trim();
+  if (q.length < 2) { $("#trip-sugg").classList.add("hidden"); return; }
+  suggTimer = setTimeout(() => searchPlaces(q), 250);
+});
+$("#trip-search").addEventListener("keydown", (e) => {
+  const items = $$("#trip-sugg li[data-i]");
+  if (!items.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    suggIndex = (suggIndex + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items.forEach((li, i) => li.classList.toggle("on", i === suggIndex));
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    pickPlace(suggestions[suggIndex >= 0 ? suggIndex : 0]);
+  }
+});
+
+async function searchPlaces(q) {
+  try {
+    const r = await fetch(`${GEO}/search?name=${encodeURIComponent(q)}&count=10&language=tr&format=json`);
+    const data = await r.json();
+    suggestions = (data.results || []).sort((a, b) => {
+      const rank = (x) => (x.feature_code === "PCLI" ? 0 : x.feature_code === "PPLC" ? 1 : 2);
+      return rank(a) - rank(b) || (b.population || 0) - (a.population || 0);
+    }).slice(0, 8);
+    suggIndex = -1;
+    $("#trip-sugg").innerHTML = suggestions.length
+      ? suggestions.map((p, i) => `<li data-i="${i}"><span class="s-ic">${flag(p.country_code)}</span><div>${esc(p.name)}<div class="s-sub">${esc(p.feature_code === "PCLI" ? "Ülke" : [p.admin1, p.country].filter(Boolean).join(", "))}</div></div></li>`).join("")
+      : `<li class="s-sub">Sonuç bulunamadı</li>`;
+    $("#trip-sugg").classList.remove("hidden");
+  } catch (err) { console.error(err); }
+}
+
+$("#trip-sugg").addEventListener("click", (e) => {
+  const li = e.target.closest("li[data-i]");
+  if (li) pickPlace(suggestions[Number(li.dataset.i)]);
+});
+
+function pickPlace(p) {
+  if (!p) return;
+  $("#trip-sugg").classList.add("hidden");
+  $("#trip-search").value = "";
+  openTrip({
+    id: null, place: p.name, country: p.feature_code === "PCLI" ? null : p.country,
+    country_code: p.country_code, geo_id: p.id, is_country: p.feature_code === "PCLI",
+    lat: p.latitude, lon: p.longitude, start_date: null, end_date: null, people: 1, budget: null,
+    activities: [], notes: "",
+  });
+}
+
+function openTrip(t) {
+  trip = { ...t, activities: [...(t.activities || [])] };
+  $("#trip-panel").classList.remove("hidden");
+  $("#tp-flag").textContent = flag(t.country_code);
+  $("#tp-name").textContent = t.place;
+  $("#tp-sub").textContent = t.is_country ? "Ülke" : (t.country || "");
+  $("#tp-start").value = t.start_date || "";
+  $("#tp-end").value = t.end_date || "";
+  $("#tp-people").value = t.people || 1;
+  $("#tp-budget").value = t.budget ?? "";
+  $("#tp-notes").value = t.notes || "";
+  $("#tp-msg").textContent = "";
+  $("#tp-delete").classList.toggle("hidden", !t.id);
+  drawChosen();
+  loadClimate(t);
+  loadActivities(t);
+  $("#trip-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$("#tp-close").onclick = () => { trip = null; $("#trip-panel").classList.add("hidden"); };
+
+// --- En iyi aylar: son 3 yılın hava verisinden ---
+async function loadClimate(t) {
+  const box = $("#tp-months");
+  box.innerHTML = `<p class="muted">Yükleniyor…</p>`;
+  $("#tp-best").textContent = "";
+  try {
+    const y = new Date().getFullYear();
+    const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${t.lat}&longitude=${t.lon}&start_date=${y - 3}-01-01&end_date=${y - 1}-12-31&daily=temperature_2m_mean,precipitation_sum&timezone=auto`;
+    const r = await fetch(url);
+    const dta = await r.json();
+    const m = Array.from({ length: 12 }, () => ({ t: 0, n: 0, rainDays: 0 }));
+    dta.daily.time.forEach((day, i) => {
+      const mo = Number(day.slice(5, 7)) - 1;
+      const temp = dta.daily.temperature_2m_mean[i];
+      const rain = dta.daily.precipitation_sum[i];
+      if (temp == null) return;
+      m[mo].t += temp; m[mo].n++;
+      if (rain >= 1) m[mo].rainDays++;
+    });
+    const stats = m.map((x) => ({ temp: x.t / x.n, rain: Math.round((x.rainDays / x.n) * 30) }));
+    // Puan: 18-26 derece en rahat, yağmurlu gün az olsun
+    const score = stats.map((s) => {
+      const tempPenalty = s.temp < 18 ? 18 - s.temp : s.temp > 26 ? (s.temp - 26) * 1.3 : 0;
+      return 10 - tempPenalty - s.rain * 0.25;
+    });
+    const sorted = [...score].sort((a, b) => b - a);
+    const cut = sorted[3];
+    const best = score.map((sc, i) => sc >= cut && sc > 0 ? i : -1).filter((i) => i >= 0);
+    trip.bestMonths = best;
+    box.innerHTML = stats.map((s, i) => `
+      <div class="month ${best.includes(i) ? "best" : ""}">
+        <b>${MONTHS[i]}</b>
+        <div class="t">${Math.round(s.temp)}°</div>
+        <div>☔ ${s.rain} gün</div>
+      </div>`).join("");
+    let note = best.length
+      ? `Hava açısından en rahat aylar: <b>${best.map((i) => MONTHS_LONG[i]).join(", ")}</b>.`
+      : "Hava her ay biraz zorlu görünüyor, gideceğin aktiviteye göre seç.";
+    // Tatil takvimiyle eşleştir
+    try {
+      const hols = await fetchHolidays();
+      const today = tms(todayStr());
+      const blocks = buildBlocks(hols).filter((b) => b.s >= today);
+      const match = blocks.filter((b) => best.includes(new Date(b.s).getUTCMonth()) || best.includes(new Date(b.e).getUTCMonth()));
+      if (match.length) {
+        note += "<br>🗓 Bu aylara denk gelen tatiller: " + match.map((b) => {
+          const tip = b.tips[0];
+          return tip
+            ? `<b>${esc(b.name)}</b> (${tip.k} gün izinle ${tip.len} gün: ${fmtRange(tip.s, tip.e)})`
+            : `<b>${esc(b.name)}</b> (${b.len} gün: ${fmtRange(b.s, b.e)})`;
+        }).join(", ") + ".";
+      }
+    } catch (_) {}
+    $("#tp-best").innerHTML = note;
+  } catch (err) {
+    console.error(err);
+    box.innerHTML = `<p class="muted">Hava bilgisi alınamadı.</p>`;
+  }
+}
+
+// --- Wikivoyage'den yapılabilecekler ---
+function cleanWiki(s) {
+  return s
+    .replace(/<ref[^>]*>[\s\S]*?<\/ref>/g, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, "$1")
+    .replace(/\[https?:\S+\s([^\]]+)\]/g, "$1")
+    .replace(/\{\{[^{}]*\}\}/g, "")
+    .replace(/'{2,}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function param(tpl, key) {
+  const m = tpl.match(new RegExp("\\|\\s*" + key + "\\s*=\\s*([^|}]*)"));
+  return m ? cleanWiki(m[1]) : "";
+}
+function extractItems(wikitext) {
+  const items = [];
+  const seen = new Set();
+  const add = (name, desc) => {
+    name = name.replace(/[:.,;–—-]+$/, "").trim();
+    if (!name || name.length > 70 || seen.has(name.toLowerCase())) return;
+    seen.add(name.toLowerCase());
+    items.push({ name, desc: desc.length > 160 ? desc.slice(0, 157) + "…" : desc });
+  };
+  // {{see|name=..}} {{do|...}} {{listing|...}} {{marker|...}}
+  const tplRe = /\{\{\s*(see|do|listing|marker|city|vicinity|destination)\s*\|([\s\S]*?)\}\}/gi;
+  let m;
+  while ((m = tplRe.exec(wikitext))) {
+    const body = "|" + m[2].replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, "$1");
+    let name = param(body, "name");
+    if (!name) continue;
+    let desc = param(body, "content");
+    if (!desc) {
+      const after = wikitext.slice(tplRe.lastIndex, wikitext.indexOf("\n", tplRe.lastIndex) + 1 || undefined);
+      desc = cleanWiki(after);
+    }
+    add(name, desc.replace(/^[\s.—–:,-]+/, ""));
+  }
+  // * kalın Ad — açıklama   /   * [[Ad]] — açıklama
+  for (const line of wikitext.split("\n")) {
+    if (!/^\*/.test(line) || /\{\{\s*(see|do|listing|marker|city|vicinity)/i.test(line)) continue;
+    const b = line.match(/'{3}(.+?)'{3}/) || line.match(/^\*+\s*\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/);
+    if (!b) continue;
+    const name = cleanWiki(b[1]);
+    const rest = cleanWiki(line.slice(line.indexOf(b[0]) + b[0].length)).replace(/^[\s.—–:,-]+/, "");
+    add(name, rest);
+  }
+  return items;
+}
+
+async function englishTitle(t) {
+  if (t.geo_id) {
+    try {
+      const r = await fetch(`${GEO}/get?id=${t.geo_id}&language=en`);
+      const p = await r.json();
+      if (p.name) return p.name;
+    } catch (_) {}
+  }
+  return t.place;
+}
+
+async function loadActivities(t) {
+  const box = $("#tp-acts");
+  box.innerHTML = `<p class="muted">Yükleniyor…</p>`;
+  try {
+    let title = await englishTitle(t);
+    let s = await (await fetch(`${WV}&action=parse&page=${encodeURIComponent(title)}&prop=sections`)).json();
+    if (s.error) {
+      const sr = await (await fetch(`${WV}&action=query&list=search&srlimit=1&srsearch=${encodeURIComponent(title)}`)).json();
+      const hit = sr.query?.search?.[0]?.title;
+      if (!hit) throw new Error("bulunamadı");
+      title = hit;
+      s = await (await fetch(`${WV}&action=parse&page=${encodeURIComponent(title)}&prop=sections`)).json();
+    }
+    const want = t.is_country
+      ? [["Cities", "🏙 Gezilecek şehirler"], ["Other destinations", "🏞 Diğer güzel yerler"], ["See", "👀 Görülecek yerler"], ["Do", "🎟 Yapılacaklar"]]
+      : [["See", "👀 Görülecek yerler"], ["Do", "🎟 Yapılacaklar"], ["Eat", "🍜 Yemek"]];
+    const groups = [];
+    for (const [line, label] of want) {
+      const sec = s.parse.sections.find((x) => x.line === line && x.toclevel === 1);
+      if (!sec) continue;
+      const w = await (await fetch(`${WV}&action=parse&page=${encodeURIComponent(title)}&prop=wikitext&section=${sec.index}`)).json();
+      const items = extractItems(w.parse?.wikitext || "");
+      if (items.length) groups.push({ label, items });
+    }
+    if (!groups.length) throw new Error("boş");
+    box.innerHTML = groups.map((g, gi) => `
+      <div class="act-group">
+        <div class="ag-title">${g.label}</div>
+        <div class="acts">${g.items.map((it, i) => actHtml(it, i >= 8 ? "extra-" + gi : "")).join("")}</div>
+        ${g.items.length > 8 ? `<button class="more-acts" data-g="${gi}">Daha fazla göster (${g.items.length - 8})</button>` : ""}
+      </div>`).join("");
+  } catch (err) {
+    console.error(err);
+    box.innerHTML = `<p class="muted">Bu yer için öneri bulamadım. Aşağıdan kendin ekleyebilirsin.</p>`;
+  }
+}
+function actHtml(it, extraCls) {
+  const on = trip.activities.includes(it.name);
+  return `<button class="act ${on ? "on" : ""} ${extraCls ? "hidden " + extraCls : ""}" data-name="${esc(it.name)}">
+    <span class="ck"></span><div><div class="an">${esc(it.name)}</div>${it.desc ? `<div class="ad">${esc(it.desc)}</div>` : ""}</div></button>`;
+}
+$("#tp-acts").addEventListener("click", (e) => {
+  const more = e.target.closest(".more-acts");
+  if (more) { $$(".extra-" + more.dataset.g).forEach((x) => x.classList.remove("hidden")); more.remove(); return; }
+  const b = e.target.closest(".act");
+  if (!b || !trip) return;
+  toggleActivity(b.dataset.name);
+  b.classList.toggle("on", trip.activities.includes(b.dataset.name));
+});
+function toggleActivity(name) {
+  const i = trip.activities.indexOf(name);
+  if (i >= 0) trip.activities.splice(i, 1); else trip.activities.push(name);
+  drawChosen();
+}
+function drawChosen() {
+  $("#tp-chosen").innerHTML = trip.activities.length
+    ? trip.activities.map((a) => `<span data-name="${esc(a)}">${esc(a)} ✕</span>`).join("")
+    : `<span class="empty">Henüz bir şey seçmedin. Yukarıdan seçebilir ya da kendin ekleyebilirsin.</span>`;
+}
+$("#tp-chosen").addEventListener("click", (e) => {
+  const s = e.target.closest("span[data-name]");
+  if (!s) return;
+  toggleActivity(s.dataset.name);
+  $$("#tp-acts .act").forEach((b) => b.classList.toggle("on", trip.activities.includes(b.dataset.name)));
+});
+$("#tp-own-add").onclick = () => {
+  const v = $("#tp-own").value.trim();
+  if (!v || !trip) return;
+  if (!trip.activities.includes(v)) trip.activities.push(v);
+  $("#tp-own").value = "";
+  drawChosen();
+};
+$("#tp-own").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#tp-own-add").click(); } });
+
+$("#tp-save").onclick = async () => {
+  if (!trip) return;
+  const row = {
+    place: trip.place, country: trip.country, country_code: trip.country_code, geo_id: trip.geo_id,
+    is_country: !!trip.is_country, lat: trip.lat, lon: trip.lon,
+    start_date: $("#tp-start").value || null, end_date: $("#tp-end").value || null,
+    people: Number($("#tp-people").value) || 1,
+    budget: $("#tp-budget").value === "" ? null : Number($("#tp-budget").value),
+    activities: trip.activities, notes: $("#tp-notes").value.trim() || null,
+  };
+  if (row.start_date && row.end_date && row.end_date < row.start_date) { $("#tp-msg").textContent = "Dönüş tarihi gidişten önce olamaz."; return; }
+  const q = trip.id ? db.from("trips").update(row).eq("id", trip.id).select().single() : db.from("trips").insert(row).select().single();
+  const { data, error } = await q;
+  if (error) return showError(error);
+  trip.id = data.id;
+  $("#tp-delete").classList.remove("hidden");
+  $("#tp-msg").textContent = "Plan kaydedildi ✓";
+  loadTrips();
+};
+$("#tp-delete").onclick = async () => {
+  if (!trip?.id || !confirm("Bu plan silinsin mi?")) return;
+  const { error } = await db.from("trips").delete().eq("id", trip.id);
+  if (error) return showError(error);
+  trip = null;
+  $("#trip-panel").classList.add("hidden");
+  loadTrips();
+};
+
+let tripsCache = [];
+async function loadTrips() {
+  const { data, error } = await db.from("trips").select("*").order("start_date", { ascending: true, nullsFirst: false }).order("created_at", { ascending: false });
+  if (error) { $("#trip-list").innerHTML = `<li class="empty">Planlar yüklenemedi.</li>`; console.error(error); return; }
+  tripsCache = data;
+  $("#trip-list").innerHTML = data.length
+    ? data.map((t) => {
+        const meta = [
+          t.start_date ? (t.end_date ? `${niceDate(t.start_date)} – ${niceDate(t.end_date)}` : niceDate(t.start_date)) : "Tarih yok",
+          `${t.people} kişi`,
+          t.budget != null ? `${Number(t.budget).toLocaleString("tr-TR")} ₺` : null,
+          t.activities?.length ? `${t.activities.length} etkinlik` : null,
+        ].filter(Boolean).join(" · ");
+        return `<li class="clickable" data-id="${t.id}"><span class="s-ic" style="font-size:22px">${flag(t.country_code)}</span><div class="body"><div class="text">${esc(t.place)}</div><div class="meta">${meta}</div></div></li>`;
+      }).join("")
+    : `<li class="empty">Henüz bir gezi planın yok. Yukarıdan bir yer ara.</li>`;
+}
+$("#trip-list").addEventListener("click", (e) => {
+  const li = e.target.closest("li[data-id]");
+  if (!li) return;
+  const t = tripsCache.find((x) => x.id === li.dataset.id);
+  if (t) openTrip(t);
+});

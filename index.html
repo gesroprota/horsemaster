@@ -103,6 +103,59 @@
           <button type="button" data-v="yer">📍 Yer</button>
         </div>
 
+        <div id="trip-area" class="hidden">
+          <h3>🧭 Gezi planla</h3>
+          <div class="card">
+            <div class="search-wrap">
+              <input id="trip-search" type="search" placeholder="Nereye gitmek istiyorsun? (ör. Japonya, Roma)" autocomplete="off">
+              <ul id="trip-sugg" class="sugg hidden"></ul>
+            </div>
+          </div>
+
+          <div id="trip-panel" class="hidden">
+            <div class="card">
+              <div class="trip-title"><span id="tp-flag"></span> <b id="tp-name"></b> <span class="muted" id="tp-sub"></span></div>
+              <div class="row-actions"><button id="tp-close" class="link">✕ Kapat</button></div>
+            </div>
+
+            <h3>☀️ Gitmek için en iyi aylar</h3>
+            <div class="card">
+              <div id="tp-months" class="months"><p class="muted">Yükleniyor…</p></div>
+              <p id="tp-best" class="best-note"></p>
+            </div>
+
+            <h3>✨ Orada yapılabilecekler</h3>
+            <p class="muted" style="margin:0 4px 6px">Beğendiklerine dokunup seç. Bilgiler Wikivoyage'den, İngilizce geliyor.</p>
+            <div id="tp-acts"><p class="muted">Yükleniyor…</p></div>
+            <div class="card">
+              <label class="muted" for="tp-own">Kendi eklemek istediğin bir şey</label>
+              <div class="inline">
+                <input id="tp-own" type="text" placeholder="ör. Sumo maçı izlemek">
+                <button id="tp-own-add" class="ghost">Ekle</button>
+              </div>
+            </div>
+
+            <h3>🧳 Planım</h3>
+            <div class="card">
+              <div class="grid2">
+                <div><label class="muted" for="tp-start">Gidiş</label><input id="tp-start" type="date"></div>
+                <div><label class="muted" for="tp-end">Dönüş</label><input id="tp-end" type="date"></div>
+                <div><label class="muted" for="tp-people">Kişi sayısı</label><input id="tp-people" type="number" min="1" value="1"></div>
+                <div><label class="muted" for="tp-budget">Bütçe (₺)</label><input id="tp-budget" type="number" min="0" step="500" placeholder="ör. 60000"></div>
+              </div>
+              <div id="tp-chosen" class="chosen"></div>
+              <label class="muted" for="tp-notes">Notlarım</label>
+              <textarea id="tp-notes" rows="2"></textarea>
+              <button id="tp-save" class="primary">Planı kaydet</button>
+              <button id="tp-delete" class="danger hidden" style="margin-top:8px">Planı sil</button>
+              <p id="tp-msg" class="msg"></p>
+            </div>
+          </div>
+
+          <h3>🗂 Planlarım</h3>
+          <ul id="trip-list" class="items"></ul>
+        </div>
+
         <div id="holidays" class="hidden">
           <h3>🗓 Tatil takvimi</h3>
           <p class="muted" style="margin:0 4px 6px">Resmi tatiller, bayramlar ve birkaç gün izinle tatili nasıl uzatabileceğin.</p>

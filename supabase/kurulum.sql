@@ -71,3 +71,28 @@ create trigger on_auth_user_created
 -- Giriş yapmış kullanıcılara tablo izinleri (satırları yine yukarıdaki kurallar sınırlar)
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.profiles, public.entries, public.list_items to authenticated;
+
+-- Gezi planları
+create table if not exists public.trips (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  place text not null,
+  country text,
+  country_code text,
+  geo_id bigint,
+  is_country boolean not null default false,
+  lat double precision,
+  lon double precision,
+  start_date date,
+  end_date date,
+  people int not null default 1,
+  budget numeric,
+  activities jsonb not null default '[]'::jsonb,
+  notes text,
+  created_at timestamptz default now()
+);
+alter table public.trips enable row level security;
+drop policy if exists "kendi gezilerim" on public.trips;
+create policy "kendi gezilerim" on public.trips
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.trips to authenticated;

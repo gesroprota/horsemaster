@@ -1,5 +1,5 @@
 // Basit önbellek: uygulama kabuğu internet yavaşken de hızlı açılsın.
-const CACHE = "hayatim-v6";
+const CACHE = "hayatim-v7";
 const SHELL = ["./", "index.html", "style.css", "app.js", "config.js", "vendor/supabase.js", "manifest.webmanifest", "icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
