@@ -162,6 +162,8 @@ function showView(name) {
     setValue($("#tag-filter"), v.tag);
     $("#tag-filter").classList.toggle("hidden", !!v.tag);
     setValue($("#entry-tag"), v.tag || null);
+    $("#projects").classList.toggle("hidden", name !== "is");
+    if (name === "is") loadProjects();
     if (user) { loadDay(); loadTodos(); }
   }
   if (v.tab === "sinema") loadCinema();
@@ -873,4 +875,35 @@ $("#trip-list").addEventListener("click", (e) => {
   if (!li) return;
   const t = tripsCache.find((x) => x.id === li.dataset.id);
   if (t) openTrip(t);
+});
+
+// ---------- Projeler (İş) ----------
+const ST = { aktif: "Devam ediyor", bekliyor: "Beklemede", tamam: "Tamamlandı" };
+async function loadProjects() {
+  const box = $("#project-list");
+  const { data, error } = await db.from("projects").select("*").order("sort").order("name");
+  if (error) { console.error(error); box.innerHTML = `<p class="muted">Projeler yüklenemedi.</p>`; return; }
+  const list = (arr) => arr && arr.length ? `<ul>${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="muted">—</p>`;
+  box.innerHTML = data.length ? data.map((p) => `
+    <div class="proj" data-id="${p.id}">
+      <button class="proj-head">
+        <div style="flex:1;min-width:0">
+          <div class="pn">${esc(p.name)}<span class="badge-st st-${esc(p.status)}">${ST[p.status] || esc(p.status)}</span></div>
+          <div class="ps">${esc(p.summary || "")}</div>
+          <div class="pu">Son güncelleme: ${p.updated_on ? niceDate(p.updated_on) : "—"}${p.synced_at ? ` · Kontrol: ${new Date(p.synced_at).toLocaleDateString("tr-TR")}` : ""}</div>
+        </div>
+        <span class="arrow">›</span>
+      </button>
+      <div class="proj-body">
+        <h4>Şu anki durum</h4><p style="margin:0;color:#c9dcef">${esc(p.current || "—")}</p>
+        <h4>Yapılanlar</h4>${list(p.done)}
+        <h4>Sıradaki adımlar</h4>${list(p.next_steps)}
+        ${p.folder ? `<div class="src">📂 ${esc(p.folder)}</div>` : ""}
+      </div>
+    </div>`).join("")
+    : `<p class="muted">Henüz proje yok. Projelerin her pazartesi otomatik güncellenecek.</p>`;
+}
+$("#project-list").addEventListener("click", (e) => {
+  const h = e.target.closest(".proj-head");
+  if (h) h.parentElement.classList.toggle("open");
 });

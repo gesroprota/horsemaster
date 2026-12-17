@@ -96,3 +96,26 @@ drop policy if exists "kendi gezilerim" on public.trips;
 create policy "kendi gezilerim" on public.trips
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 grant select, insert, update, delete on public.trips to authenticated;
+
+-- İş projeleri (her pazartesi bilgisayardaki DURUM.md dosyalarından güncellenir)
+create table if not exists public.projects (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  slug text not null,
+  name text not null,
+  folder text,
+  status text not null default 'aktif',
+  summary text,
+  current text,
+  done jsonb not null default '[]'::jsonb,
+  next_steps jsonb not null default '[]'::jsonb,
+  updated_on date,
+  synced_at timestamptz default now(),
+  sort int not null default 0,
+  unique (user_id, slug)
+);
+alter table public.projects enable row level security;
+drop policy if exists "kendi projelerim" on public.projects;
+create policy "kendi projelerim" on public.projects
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.projects to authenticated;

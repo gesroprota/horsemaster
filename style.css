@@ -211,3 +211,22 @@ dialog h3 { text-transform: none; color: var(--ink); font-size: 18px; margin: 0 
 .chosen span { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 5px 10px; font-size: 13px; cursor: pointer; }
 .chosen .empty { background: none; color: var(--muted); padding: 0; cursor: default; }
 .more-acts { width: 100%; padding: 8px; color: var(--accent); }
+
+/* Projeler */
+.proj { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin: 8px 0; overflow: hidden; }
+.proj-head { width: 100%; text-align: left; padding: 12px 14px; display: flex; gap: 10px; align-items: flex-start; }
+.proj-head .pn { font-weight: 700; font-size: 16px; }
+.proj-head .ps { font-size: 14px; color: #c9dcef; margin-top: 4px; line-height: 1.4; }
+.proj-head .pu { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.proj-head .arrow { margin-left: auto; color: var(--muted); transition: transform .2s; }
+.proj.open .arrow { transform: rotate(90deg); }
+.badge-st { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: middle; font-weight: 600; }
+.st-aktif { background: rgba(63,208,201,.16); color: var(--accent); }
+.st-bekliyor { background: rgba(255,211,110,.16); color: #ffd36e; }
+.st-tamam { background: rgba(74,163,255,.16); color: var(--accent2); }
+.proj-body { padding: 0 14px 14px; display: none; font-size: 14px; line-height: 1.5; }
+.proj.open .proj-body { display: block; }
+.proj-body h4 { margin: 10px 0 4px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.proj-body ul { margin: 0; padding-left: 18px; color: #c9dcef; }
+.proj-body li { margin: 2px 0; }
+.proj-body .src { font-size: 12px; color: var(--muted); margin-top: 10px; word-break: break-all; }
