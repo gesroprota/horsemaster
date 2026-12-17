@@ -119,3 +119,24 @@ drop policy if exists "kendi projelerim" on public.projects;
 create policy "kendi projelerim" on public.projects
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 grant select, insert, update, delete on public.projects to authenticated;
+
+-- Çalışmalar sitesinden atanan işler
+create table if not exists public.work_tasks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  ext_no int not null, title text not null, priority text, type text, status text, share text,
+  hours text, planned_end text, due text, note text, url text, sort int not null default 0,
+  synced_at timestamptz default now(), unique (user_id, ext_no)
+);
+alter table public.work_tasks enable row level security;
+drop policy if exists "kendi islerim" on public.work_tasks;
+create policy "kendi islerim" on public.work_tasks for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.work_tasks to authenticated;
+create table if not exists public.work_summary (
+  user_id uuid primary key default auth.uid() references auth.users on delete cascade,
+  line text, synced_at timestamptz default now()
+);
+alter table public.work_summary enable row level security;
+drop policy if exists "kendi ozetim" on public.work_summary;
+create policy "kendi ozetim" on public.work_summary for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.work_summary to authenticated;

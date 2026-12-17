@@ -163,7 +163,7 @@ function showView(name) {
     $("#tag-filter").classList.toggle("hidden", !!v.tag);
     setValue($("#entry-tag"), v.tag || null);
     $("#projects").classList.toggle("hidden", name !== "is");
-    if (name === "is") loadProjects();
+    if (name === "is") { loadProjects(); loadWork(); }
     if (user) { loadDay(); loadTodos(); }
   }
   if (v.tab === "sinema") loadCinema();
@@ -907,3 +907,26 @@ $("#project-list").addEventListener("click", (e) => {
   const h = e.target.closest(".proj-head");
   if (h) h.parentElement.classList.toggle("open");
 });
+
+// ---------- Atanan işler (Çalışmalar sitesi) ----------
+async function loadWork() {
+  const [{ data: tasks, error }, { data: sum }] = await Promise.all([
+    db.from("work_tasks").select("*").order("sort"),
+    db.from("work_summary").select("*").maybeSingle(),
+  ]);
+  if (error) { console.error(error); $("#work-list").innerHTML = `<p class="muted">İşler yüklenemedi.</p>`; return; }
+  $("#work-summary").textContent = sum?.line
+    ? `${sum.line} (son kontrol ${new Date(sum.synced_at).toLocaleDateString("tr-TR")})`
+    : "";
+  const stCls = (s) => (s === "Beklemede" ? "st-bekliyor" : "st-aktif");
+  $("#work-list").innerHTML = tasks.length ? tasks.map((t) => `
+    <a class="wt ${t.priority === "Yüksek" ? "high" : ""}" href="${esc(t.url)}" target="_blank" rel="noopener">
+      <div class="wt-top"><span class="no">#${t.ext_no}</span><span class="tt">${esc(t.title)}</span></div>
+      <div class="meta">
+        <span class="badge-st ${stCls(t.status)}" style="margin-left:0">${esc(t.status || "")}</span>
+        ${t.priority === "Yüksek" ? `<span class="pri">YÜKSEK</span> · ` : ""}${esc(t.type || "")} · ${esc(t.hours || "")}
+        · Planlanan bitiş ${esc(t.planned_end || "—")}${t.due ? ` · <b style="color:var(--danger)">Termin ${esc(t.due)}</b>` : ""}
+      </div>
+      ${t.note ? `<div class="note">💬 ${esc(t.note)}</div>` : ""}
+    </a>`).join("") : `<p class="muted">Açık iş yok 🎉</p>`;
+}

@@ -230,3 +230,13 @@ dialog h3 { text-transform: none; color: var(--ink); font-size: 18px; margin: 0 
 .proj-body ul { margin: 0; padding-left: 18px; color: #c9dcef; }
 .proj-body li { margin: 2px 0; }
 .proj-body .src { font-size: 12px; color: var(--muted); margin-top: 10px; word-break: break-all; }
+
+/* Atanan işler */
+.wt { display: block; text-decoration: none; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 6px 0; }
+.wt .wt-top { display: flex; gap: 8px; align-items: baseline; }
+.wt .no { color: var(--muted); font-size: 13px; flex: none; }
+.wt .tt { font-weight: 600; flex: 1; }
+.wt .meta { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.wt .note { font-size: 13px; color: #c9dcef; margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: rgba(7,13,31,.45); }
+.wt.high { border-color: rgba(255,122,138,.5); }
+.wt .pri { color: var(--danger); font-size: 12px; font-weight: 700; }
