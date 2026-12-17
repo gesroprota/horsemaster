@@ -125,16 +125,57 @@ function render() {
   }
 }
 
-// ---------- Sekmeler ----------
-const TITLES = { gunluk: "Günlük", listeler: "Listeler", hesap: "Hesap" };
-$$(".bottom button").forEach((b) =>
-  b.addEventListener("click", () => {
-    $$(".bottom button").forEach((x) => x.classList.toggle("on", x === b));
-    $$(".tab").forEach((t) => t.classList.toggle("hidden", t.id !== "tab-" + b.dataset.tab));
-    $("#page-title").textContent = TITLES[b.dataset.tab];
-    window.scrollTo(0, 0);
-  })
-);
+// ---------- Menü ve sayfalar ----------
+const VIEWS = {
+  gunluk:  { title: "Günlük", tab: "gunluk", tag: "" },
+  is:      { title: "İş takibi", tab: "gunluk", tag: "is" },
+  ozel:    { title: "Özel günler", tab: "yakinda", icon: "🎂",
+             text: "Doğum günleri, yıldönümleri ve önemli tarihler burada olacak. Yakında!" },
+  seyahat: { title: "Seyahat", tab: "listeler", list: "yer",
+             note: "✈️ Yakında burada: tatil günlerine göre öneriler, ucuz uçak bileti ve konaklama araması, gezi planı ve gittiğin yerleri işaretleyeceğin bir dünya küresi. Şimdilik gitmek istediğin ve gittiğin yerleri ekleyebilirsin." },
+  kitap:   { title: "Kitaplar", tab: "listeler", list: "kitap" },
+  film:    { title: "Filmler", tab: "listeler", list: "film" },
+  sinema:  { title: "Sinema", tab: "yakinda", icon: "🍿",
+             text: "Vizyondaki filmler burada listelenecek. Yakında!" },
+  hesap:   { title: "Hesap", tab: "hesap" },
+};
+let currentView = "gunluk";
+
+function openMenu(open) {
+  $("#side").classList.toggle("open", open);
+  $("#scrim").classList.toggle("hidden", !open);
+}
+$("#menu-btn").onclick = () => openMenu(true);
+$("#scrim").onclick = () => openMenu(false);
+
+function showView(name) {
+  const v = VIEWS[name];
+  currentView = name;
+  $$(".side-nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === name));
+  $$(".tab").forEach((t) => t.classList.toggle("hidden", t.id !== "tab-" + v.tab));
+  $("#page-title").textContent = v.title;
+  if (v.tab === "yakinda") {
+    $("#soon-icon").textContent = v.icon;
+    $("#soon-text").textContent = v.text;
+  }
+  if (v.tab === "gunluk") {
+    tagFilter = v.tag;
+    setValue($("#tag-filter"), v.tag);
+    $("#tag-filter").classList.toggle("hidden", !!v.tag);
+    setValue($("#entry-tag"), v.tag || null);
+    if (user) { loadDay(); loadTodos(); }
+  }
+  if (v.tab === "listeler") {
+    listKind = v.list;
+    $("#list-note").textContent = v.note || "";
+    $("#list-note").classList.toggle("hidden", !v.note);
+    updateListLabels();
+    if (user) loadItems();
+  }
+  openMenu(false);
+  window.scrollTo(0, 0);
+}
+$$(".side-nav button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
 
 // ---------- Günlük ----------
 let day = todayStr();
@@ -158,7 +199,7 @@ $("#entry-form").onsubmit = async (e) => {
   const { error } = await db.from("entries").insert({ kind, text, tag: value($("#entry-tag")), day });
   if (error) return showError(error);
   $("#entry-text").value = "";
-  setValue($("#entry-tag"), null);
+  setValue($("#entry-tag"), VIEWS[currentView].tag || null);
   kind === "yaptim" ? loadDay() : loadTodos();
 };
 
@@ -319,3 +360,5 @@ $("#me-save").onclick = async () => {
   $("#me-msg").textContent = "Kaydedildi ✓";
   setTimeout(() => ($("#me-msg").textContent = ""), 2000);
 };
+
+updateListLabels();

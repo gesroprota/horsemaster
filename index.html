@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Hayatım</title>
-  <meta name="theme-color" content="#c8553d">
+  <meta name="theme-color" content="#0b1530">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Hayatım">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -33,9 +33,28 @@
 
   <!-- Uygulama -->
   <section id="app" class="screen hidden">
+    <div class="sky" aria-hidden="true"></div>
     <header class="top">
+      <button id="menu-btn" aria-label="Menü">☰</button>
       <h2 id="page-title">Günlük</h2>
     </header>
+
+    <aside id="side">
+      <div class="brand">✦ Hayatım</div>
+      <nav class="side-nav">
+        <button data-view="gunluk" class="on">📔 Günlük</button>
+        <button data-view="is">💼 İş takibi</button>
+        <button data-view="ozel">🎂 Özel günler</button>
+        <button data-view="seyahat">✈️ Seyahat</button>
+        <div class="group">Hobi</div>
+        <button data-view="kitap" class="sub">📚 Kitap</button>
+        <button data-view="film" class="sub">🎬 Film</button>
+        <button data-view="sinema" class="sub">🍿 Sinema</button>
+        <div class="spacer"></div>
+        <button data-view="hesap">👤 Hesap</button>
+      </nav>
+    </aside>
+    <div id="scrim" class="hidden"></div>
 
     <main>
       <!-- GÜNLÜK -->
@@ -78,12 +97,13 @@
 
       <!-- LİSTELER -->
       <div id="tab-listeler" class="tab hidden">
-        <div class="seg" id="list-kind">
+        <div class="seg hidden" id="list-kind">
           <button type="button" data-v="film" class="on">🎬 Film</button>
           <button type="button" data-v="kitap">📚 Kitap</button>
           <button type="button" data-v="yer">📍 Yer</button>
         </div>
 
+        <div id="list-note" class="card soon-banner hidden"></div>
         <form id="item-form" class="card">
           <input id="item-title" type="text" placeholder="Film adı" required>
           <div class="seg small" id="item-status">
@@ -98,6 +118,14 @@
           <button type="button" data-v="tamam">Bitirdiklerim</button>
         </div>
         <ul id="item-list" class="items"></ul>
+      </div>
+
+      <!-- YAKINDA -->
+      <div id="tab-yakinda" class="tab hidden">
+        <div class="card soon">
+          <div class="soon-icon" id="soon-icon">✨</div>
+          <p id="soon-text"></p>
+        </div>
       </div>
 
       <!-- HESAP -->
@@ -118,12 +146,6 @@
         <button id="logout" class="danger">Çıkış yap</button>
       </div>
     </main>
-
-    <nav class="bottom">
-      <button data-tab="gunluk" class="on">📔<span>Günlük</span></button>
-      <button data-tab="listeler">📋<span>Listeler</span></button>
-      <button data-tab="hesap">👤<span>Hesap</span></button>
-    </nav>
   </section>
 
   <!-- Liste öğesi düzenleme -->
