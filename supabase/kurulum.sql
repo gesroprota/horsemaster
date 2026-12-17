@@ -140,3 +140,9 @@ alter table public.work_summary enable row level security;
 drop policy if exists "kendi ozetim" on public.work_summary;
 create policy "kendi ozetim" on public.work_summary for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 grant select, insert, update, delete on public.work_summary to authenticated;
+
+-- Düzenli işler listesi ve iş güncelleme takibi
+alter table public.list_items drop constraint if exists list_items_list_check;
+alter table public.list_items add constraint list_items_list_check check (list in ('film', 'kitap', 'yer', 'rutin'));
+alter table public.work_tasks add column if not exists first_seen_at timestamptz default now();
+alter table public.work_tasks add column if not exists changed_at timestamptz;

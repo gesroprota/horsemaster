@@ -16,6 +16,7 @@ const LISTS = {
   film: { want: "İzlemek istiyorum", done: "İzledim", ph: "Film adı" },
   kitap: { want: "Okumak istiyorum", done: "Okudum", ph: "Kitap adı" },
   yer: { want: "Gitmek istiyorum", done: "Gittim", ph: "Yer adı (şehir, mekan…)" },
+  rutin: { want: "Düzenli yapıyorum", done: "Artık yapmıyorum", ph: "Düzenli iş (ör. Cuma: haftalık rapor)" },
 };
 
 function todayStr() {
@@ -128,13 +129,27 @@ function render() {
 // ---------- Menü ve sayfalar ----------
 const VIEWS = {
   gunluk:  { title: "Günlük", tab: "gunluk", tag: "" },
-  is:      { title: "İş takibi", tab: "gunluk", tag: "is" },
+  is:      { title: "İş takibi", tab: "dash", dash: "is" },
+  "is-acil":   { title: "Bugünün acil işleri", tab: "detail", back: "is", nav: "is", render: () => renderWorkDetail("acil") },
+  "is-hafta":  { title: "Bu hafta bitirmen gerekenler", tab: "detail", back: "is", nav: "is", render: () => renderWorkDetail("hafta") },
+  "is-guncel": { title: "Güncellemesi olanlar", tab: "detail", back: "is", nav: "is", render: () => renderWorkDetail("guncel") },
+  "is-yeni":   { title: "Yeni gelen işler", tab: "detail", back: "is", nav: "is", render: () => renderWorkDetail("yeni") },
+  "is-tum":    { title: "Tüm açık işlerim", tab: "detail", back: "is", nav: "is", render: () => renderWorkDetail("tum") },
+  "is-proje":  { title: "Projelerim", tab: "detail", back: "is", nav: "is", render: () => renderProjectsDetail() },
+  "is-rutin":  { title: "Düzenli yapılan işler", tab: "listeler", list: "rutin", back: "is", nav: "is", sections: ["places-block"] },
+  "is-notlar": { title: "İş notlarım", tab: "gunluk", tag: "is", back: "is", nav: "is" },
   ozel:    { title: "Özel günler", tab: "yakinda", icon: "🎂",
              text: "Doğum günleri, yıldönümleri ve önemli tarihler burada olacak. Yakında!" },
-  seyahat: { title: "Seyahat", tab: "listeler", list: "yer",
-             note: "✈️ Yakında burada: ucuz uçak bileti ve konaklama araması ve gittiğin yerleri işaretleyeceğin bir dünya küresi." },
-  kitap:   { title: "Kitaplar", tab: "listeler", list: "kitap" },
-  film:    { title: "Filmler", tab: "listeler", list: "film" },
+  seyahat: { title: "Seyahat", tab: "dash", dash: "seyahat" },
+  "sy-oneri":   { title: "Seyahat önerileri", tab: "detail", back: "seyahat", nav: "seyahat", render: () => renderTravelSuggestions() },
+  "sy-gezi":    { title: "Gezi planla", tab: "listeler", list: "yer", back: "seyahat", nav: "seyahat", sections: ["trip-plan-block"] },
+  "sy-planlar": { title: "Planlarım", tab: "listeler", list: "yer", back: "seyahat", nav: "seyahat", sections: ["trip-list-block"] },
+  "sy-tatil":   { title: "Tatil takvimi", tab: "listeler", list: "yer", back: "seyahat", nav: "seyahat", sections: ["holidays"] },
+  "sy-yerler":  { title: "Yerlerim", tab: "listeler", list: "yer", back: "seyahat", nav: "seyahat", sections: ["places-block"] },
+  "sy-bilet":   { title: "Uygun biletler", tab: "yakinda", back: "seyahat", nav: "seyahat", icon: "🎫",
+                  text: "Uçak bileti ve otel/Airbnb fiyat araması burada olacak: kişi sayısı ve bütçeye göre en uygun seçenekler, fiyatın kaç paket sigaraya denk geldiği ve sık baktığın yerlerde fırsat çıkınca bildirim. Bunun için bir bilet arama servisine üyelik gerekecek, sırası gelince birlikte yapacağız." },
+  kitap:   { title: "Kitaplar", tab: "listeler", list: "kitap", sections: ["places-block"] },
+  film:    { title: "Filmler", tab: "listeler", list: "film", sections: ["places-block"] },
   sinema:  { title: "Sinema", tab: "sinema" },
   hesap:   { title: "Hesap", tab: "hesap" },
 };
@@ -146,13 +161,17 @@ function openMenu(open) {
 }
 $("#menu-btn").onclick = () => openMenu(true);
 $("#scrim").onclick = () => openMenu(false);
+$("#back-btn").onclick = () => { const v = VIEWS[currentView]; if (v?.back) showView(v.back); };
 
 function showView(name) {
   const v = VIEWS[name];
   currentView = name;
-  $$(".side-nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === name));
+  const navName = v.nav || name;
+  $$(".side-nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === navName));
   $$(".tab").forEach((t) => t.classList.toggle("hidden", t.id !== "tab-" + v.tab));
   $("#page-title").textContent = v.title;
+  $("#back-btn").classList.toggle("hidden", !v.back);
+  $("#menu-btn").classList.toggle("hidden-mobile", !!v.back);
   if (v.tab === "yakinda") {
     $("#soon-icon").textContent = v.icon;
     $("#soon-text").textContent = v.text;
@@ -162,19 +181,19 @@ function showView(name) {
     setValue($("#tag-filter"), v.tag);
     $("#tag-filter").classList.toggle("hidden", !!v.tag);
     setValue($("#entry-tag"), v.tag || null);
-    $("#projects").classList.toggle("hidden", name !== "is");
-    if (name === "is") { loadProjects(); loadWork(); }
     if (user) { loadDay(); loadTodos(); }
   }
   if (v.tab === "sinema") loadCinema();
+  if (v.tab === "dash") renderDash(v.dash);
+  if (v.tab === "detail") { $("#detail-body").innerHTML = `<p class="muted">Yükleniyor…</p>`; v.render(); }
   if (v.tab === "listeler") {
     listKind = v.list;
-    $("#holidays").classList.toggle("hidden", name !== "seyahat");
-    $("#trip-area").classList.toggle("hidden", name !== "seyahat");
-    if (name === "seyahat") loadTrips();
-    if (name === "seyahat") loadHolidays();
-    $("#list-note").textContent = v.note || "";
-    $("#list-note").classList.toggle("hidden", !v.note);
+    const secs = v.sections || ["places-block"];
+    $$(".lsec").forEach((el) => el.classList.toggle("hidden", !secs.includes(el.id)));
+    if (secs.includes("trip-list-block") || secs.includes("trip-plan-block")) loadTrips();
+    if (secs.includes("holidays")) loadHolidays();
+    $("#list-note").classList.add("hidden");
+    $("#imdb-box").classList.toggle("hidden", name !== "film");
     updateListLabels();
     if (user) loadItems();
   }
@@ -374,6 +393,7 @@ let cinemaKind = "now_playing";
 let cinemaCache = {};
 let movies = [];
 let currentMovie = null;
+let filmStatus = new Map();
 const IMG = "https://image.tmdb.org/t/p/";
 
 segment($("#cinema-kind"), (v) => { cinemaKind = v; loadCinema(); });
@@ -383,7 +403,7 @@ async function loadCinema() {
   try {
     if (!cinemaCache[cinemaKind]) {
       const all = [];
-      for (const page of [1, 2]) {
+      for (const page of (cinemaKind === "top_rated" ? [1, 2, 3, 4, 5] : [1, 2])) {
         const url = `https://api.themoviedb.org/3/movie/${cinemaKind}?language=tr-TR&region=TR&page=${page}&api_key=${TMDB_API_KEY}`;
         const r = await fetch(url);
         if (!r.ok) throw new Error("Film bilgileri alınamadı (" + r.status + ")");
@@ -395,20 +415,25 @@ async function loadCinema() {
       cinemaCache[cinemaKind] = all.filter((m) => !seen.has(m.id) && seen.add(m.id));
     }
     movies = cinemaCache[cinemaKind].slice();
-    if (cinemaKind === "upcoming") {
+    if (cinemaKind === "top_rated") {
+      movies.sort((x, y) => (y.vote_average || 0) - (x.vote_average || 0));
+    } else if (cinemaKind === "upcoming") {
       const t = todayStr();
       movies = movies.filter((m) => (m.release_date || "") >= t).sort((a, b) => a.release_date.localeCompare(b.release_date));
     } else {
       movies.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
     }
     $("#cinema-msg").textContent = movies.length
-      ? (cinemaKind === "now_playing" ? "Türkiye'de şu an sinemalarda olan filmler. Bir filme dokun, detayını gör ve listene ekle." : "Önümüzdeki günlerde vizyona girecek filmler.")
+      ? ({ now_playing: "Türkiye'de şu an sinemalarda olan filmler. Bir filme dokun, detayını gör ve listene ekle.", upcoming: "Önümüzdeki günlerde vizyona girecek filmler.", top_rated: "Tüm zamanların en yüksek puanlı filmleri. İzlediklerini işaretle, izlemek istediklerini listene ekle." })[cinemaKind]
       : "Şu an gösterilecek film bulunamadı.";
+    const { data: mine } = await db.from("list_items").select("title,status").eq("list", "film");
+    filmStatus = new Map((mine || []).map((x) => [x.title.toLowerCase(), x.status]));
     $("#cinema-grid").innerHTML = movies.map((m, i) => `
       <button class="poster" data-i="${i}">
         ${m.poster_path ? `<img loading="lazy" src="${IMG}w342${m.poster_path}" alt="">` : `<div class="noimg">🎬</div>`}
         <div class="pt">${esc(m.title)}
-          <div class="pm">${m.vote_average ? `<span class="badge">★ ${m.vote_average.toFixed(1)}</span> · ` : ""}${niceDate(m.release_date)}</div>
+          <div class="pm">${m.vote_average ? `<span class="badge">★ ${m.vote_average.toFixed(1)}</span> · ` : ""}${cinemaKind === "top_rated" ? (m.release_date || "").slice(0, 4) : niceDate(m.release_date)}</div>
+          ${filmStatus.get(m.title.toLowerCase()) ? `<div class="status-in">${filmStatus.get(m.title.toLowerCase()) === "tamam" ? "✓ İzledin" : "♡ Listende"}</div>` : ""}
         </div>
       </button>`).join("");
   } catch (err) {
@@ -427,21 +452,29 @@ $("#cinema-grid").addEventListener("click", (e) => {
   $("#mv-title").textContent = m.title;
   $("#mv-meta").textContent = [m.original_title !== m.title ? m.original_title : null, niceDate(m.release_date), m.vote_average ? "★ " + m.vote_average.toFixed(1) : null].filter(Boolean).join(" · ");
   $("#mv-overview").textContent = m.overview || "Açıklama yok.";
-  $("#mv-msg").textContent = "";
+  const st = filmStatus.get(m.title.toLowerCase());
+  $("#mv-msg").textContent = st === "tamam" ? "Bu filmi izledin ✓" : st ? "Bu film izlemek istediklerin listesinde" : "";
   $("#movie-dialog").showModal();
 });
 
-$("#mv-add").addEventListener("click", async (e) => {
-  e.preventDefault();
+async function saveMovie(status) {
   if (!currentMovie) return;
   const title = currentMovie.title;
-  const { data: existing } = await db.from("list_items").select("id").eq("list", "film").eq("title", title).limit(1);
-  if (existing && existing.length) { $("#mv-msg").textContent = "Bu film zaten listende ✓"; return; }
-  const { error } = await db.from("list_items").insert({ list: "film", title, status: "istiyorum", note: "Sinemada" });
+  const { data: existing } = await db.from("list_items").select("id,status").eq("list", "film").eq("title", title).limit(1);
+  let error;
+  if (existing && existing.length) {
+    if (existing[0].status === status) { $("#mv-msg").textContent = status === "tamam" ? "Zaten izlediklerinde ✓" : "Zaten listende ✓"; return; }
+    ({ error } = await db.from("list_items").update({ status, done_on: status === "tamam" ? todayStr() : null }).eq("id", existing[0].id));
+  } else {
+    ({ error } = await db.from("list_items").insert({ list: "film", title, status, note: cinemaKind === "top_rated" ? "En iyiler" : "Sinemada", done_on: status === "tamam" ? todayStr() : null }));
+  }
   if (error) return showError(error);
-  $("#mv-msg").textContent = "Film listene eklendi ✓";
-  setTimeout(() => $("#movie-dialog").close(), 900);
-});
+  filmStatus.set(title.toLowerCase(), status);
+  $("#mv-msg").textContent = status === "tamam" ? "İzlediklerine eklendi ✓" : "İzlemek istediklerine eklendi ✓";
+  setTimeout(() => { $("#movie-dialog").close(); loadCinema(); }, 800);
+}
+$("#mv-add").addEventListener("click", (e) => { e.preventDefault(); saveMovie("istiyorum"); });
+$("#mv-seen").addEventListener("click", (e) => { e.preventDefault(); saveMovie("tamam"); });
 
 // ---------- Tatil takvimi ----------
 const DAY = 86400000;
@@ -877,15 +910,138 @@ $("#trip-list").addEventListener("click", (e) => {
   if (t) openTrip(t);
 });
 
-// ---------- Projeler (İş) ----------
+// ---------- Özet kutuları ----------
+const TR_MON = { oca: 0, şub: 1, sub: 1, mar: 2, nis: 3, may: 4, haz: 5, tem: 6, ağu: 7, agu: 7, eyl: 8, eki: 9, kas: 10, ara: 11 };
+// "17 Ara Per 13:00" → Date (bugüne en yakın yıl)
+function parseTrDate(s) {
+  if (!s) return null;
+  const m = String(s).trim().match(/^(\d{1,2})\s+([A-Za-zÇĞİÖŞÜçğıöşü]{3})/);
+  if (!m) return null;
+  const mon = TR_MON[m[2].toLocaleLowerCase("tr-TR")];
+  if (mon == null) return null;
+  const now = new Date();
+  let y = now.getFullYear();
+  if (mon - now.getMonth() > 6) y--;
+  if (now.getMonth() - mon > 6) y++;
+  return new Date(y, mon, Number(m[1]));
+}
+const dayStart = (dt) => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+const DAYMS = 86400000;
+
+function bucketWork(tasks) {
+  const today = dayStart(new Date());
+  const dow = (today.getDay() + 6) % 7; // pazartesi 0
+  const weekEnd = new Date(today.getTime() + (6 - dow) * DAYMS);
+  const weekAgo = Date.now() - 7 * DAYMS;
+  const b = { acil: [], hafta: [], guncel: [], yeni: [], tum: tasks };
+  for (const t of tasks) {
+    const due = parseTrDate(t.due);
+    const plan = parseTrDate(t.planned_end);
+    const active = t.status !== "Beklemede";
+    t._due = due; t._plan = plan;
+    const overdue = (due && due <= today) || (active && plan && plan <= today);
+    const soonHigh = t.priority === "Yüksek" && due && due - today <= 2 * DAYMS;
+    if (overdue || soonHigh) b.acil.push(t);
+    const inWeek = (d) => d && d >= today && d <= weekEnd;
+    if (inWeek(due) || (active && (inWeek(plan) || (plan && plan < today)))) b.hafta.push(t);
+    if ((t.changed_at && Date.parse(t.changed_at) >= weekAgo) || (!t.changed_at && t.note)) b.guncel.push(t);
+    if (t.first_seen_at && Date.parse(t.first_seen_at) >= weekAgo) b.yeni.push(t);
+  }
+  return b;
+}
+
+let workCache = null;
+async function fetchWork() {
+  const [{ data: tasks, error }, { data: sum }] = await Promise.all([
+    db.from("work_tasks").select("*").order("sort"),
+    db.from("work_summary").select("*").maybeSingle(),
+  ]);
+  if (error) throw error;
+  workCache = { tasks, sum };
+  return workCache;
+}
+
+function tile({ view, icon, title, num, numCls = "", prev = "", soon = false }) {
+  return `<button class="tile ${soon ? "soon" : ""}" data-go="${view}">
+    <div class="t-head"><span class="t-ic">${icon}</span>${esc(title)}</div>
+    <div class="t-num ${numCls}">${num}</div>
+    <div class="t-prev">${prev}</div>
+  </button>`;
+}
+const titles = (arr, n = 2) => arr.slice(0, n).map((t) => "• " + esc(t.title || t.name)).join("<br>");
+
+async function renderDash(kind) {
+  const grid = $("#dash-grid");
+  grid.innerHTML = `<p class="muted">Yükleniyor…</p>`;
+  $("#dash-extra").innerHTML = "";
+  $("#dash-sub").textContent = "";
+  try {
+    if (kind === "is") await renderWorkDash(grid);
+    else await renderTravelDash(grid);
+  } catch (err) {
+    console.error(err);
+    grid.innerHTML = `<p class="muted">Bilgiler yüklenemedi. Sayfayı yenileyip tekrar dene.</p>`;
+  }
+}
+$("#dash-grid").addEventListener("click", (e) => { const t = e.target.closest("[data-go]"); if (t) showView(t.dataset.go); });
+$("#dash-extra").addEventListener("click", (e) => { const t = e.target.closest("[data-go]"); if (t) showView(t.dataset.go); });
+
+async function renderWorkDash(grid) {
+  const [{ tasks, sum }, { data: projects }, { data: routines }] = await Promise.all([
+    fetchWork(),
+    db.from("projects").select("name,status,summary,sort").order("sort"),
+    db.from("list_items").select("title").eq("list", "rutin").eq("status", "istiyorum").order("created_at"),
+  ]);
+  const b = bucketWork(tasks);
+  $("#dash-sub").textContent = sum?.line ? `${sum.line}` : "";
+  grid.innerHTML = [
+    tile({ view: "is-acil", icon: "🔥", title: "Bugünün acil işleri", num: b.acil.length, numCls: b.acil.length ? "warn" : "", prev: b.acil.length ? titles(b.acil) : "Bugün acil iş yok 🎉" }),
+    tile({ view: "is-hafta", icon: "📅", title: "Bu hafta bitirmen gerekenler", num: b.hafta.length, prev: titles(b.hafta) || "Bu hafta bitmesi gereken iş yok" }),
+    tile({ view: "is-guncel", icon: "🔔", title: "Güncellemesi olanlar", num: b.guncel.length, numCls: "calm", prev: b.guncel.length ? b.guncel.slice(0, 2).map((t) => "• " + esc(t.title) + (t.note ? `: <i>${esc(t.note.slice(0, 50))}</i>` : "")).join("<br>") : "Yeni bir güncelleme yok" }),
+    tile({ view: "is-yeni", icon: "✉️", title: "Yeni gelen işler", num: b.yeni.length, numCls: "calm", prev: titles(b.yeni) || "Bu hafta yeni iş gelmedi" }),
+    tile({ view: "is-rutin", icon: "🔁", title: "Düzenli yapılan işler", num: routines?.length || 0, numCls: "calm", prev: routines?.length ? titles(routines) : "Haftalık rapor gibi düzenli işlerini ekle" }),
+    tile({ view: "is-proje", icon: "📁", title: "Projelerim", num: projects?.length || 0, prev: (projects || []).slice(0, 3).map((p) => `• ${esc(p.name)} <span style="color:${p.status === "bekliyor" ? "#ffd36e" : "var(--accent)"}">(${ST[p.status] || p.status})</span>`).join("<br>") }),
+  ].join("");
+  $("#dash-extra").innerHTML = `
+    <button class="dash-link" data-go="is-tum">📋 Tüm açık işlerimi gör (${tasks.length})</button>
+    <button class="dash-link" data-go="is-notlar">📝 İş notlarım (günlük)</button>`;
+}
+
+function workCard(t) {
+  const stCls = t.status === "Beklemede" ? "st-bekliyor" : "st-aktif";
+  return `<a class="wt ${t.priority === "Yüksek" ? "high" : ""}" href="${esc(t.url)}" target="_blank" rel="noopener">
+      <div class="wt-top"><span class="no">#${t.ext_no}</span><span class="tt">${esc(t.title)}</span></div>
+      <div class="meta">
+        <span class="badge-st ${stCls}" style="margin-left:0">${esc(t.status || "")}</span>
+        ${t.priority === "Yüksek" ? `<span class="pri">YÜKSEK</span> · ` : ""}${esc(t.type || "")} · ${esc(t.hours || "")}
+        · Planlanan bitiş ${esc(t.planned_end || "—")}${t.due ? ` · <b style="color:var(--danger)">Termin ${esc(t.due)}</b>` : ""}
+      </div>
+      ${t.note ? `<div class="note">💬 ${esc(t.note)}</div>` : ""}
+    </a>`;
+}
+async function renderWorkDetail(kind) {
+  const { tasks, sum } = workCache || (await fetchWork());
+  const b = bucketWork(tasks);
+  const list = b[kind];
+  const intro = {
+    acil: "Termini bugün ya da geçmiş, planlanan bitişi gelmiş ya da yüksek öncelikli ve termini yaklaşan işler.",
+    hafta: "Bu hafta (pazar akşamına kadar) bitmesi planlanan ya da termini olan işler.",
+    guncel: "Son haftada durumu ya da notu değişen işler.",
+    yeni: "Son bir haftada sana atanan yeni işler.",
+    tum: sum?.line ? `${sum.line} Son kontrol: ${new Date(sum.synced_at).toLocaleDateString("tr-TR")}.` : "",
+  }[kind];
+  $("#detail-body").innerHTML = `<p class="muted detail-intro">${esc(intro)} Bir işe dokununca Çalışmalar sitesinde açılır.</p>` +
+    (list.length ? list.map(workCard).join("") : `<p class="muted">Burada şu an iş yok 🎉</p>`);
+}
+
 const ST = { aktif: "Devam ediyor", bekliyor: "Beklemede", tamam: "Tamamlandı" };
-async function loadProjects() {
-  const box = $("#project-list");
+async function renderProjectsDetail() {
+  const box = $("#detail-body");
   const { data, error } = await db.from("projects").select("*").order("sort").order("name");
   if (error) { console.error(error); box.innerHTML = `<p class="muted">Projeler yüklenemedi.</p>`; return; }
   const list = (arr) => arr && arr.length ? `<ul>${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="muted">—</p>`;
-  box.innerHTML = data.length ? data.map((p) => `
-    <div class="proj" data-id="${p.id}">
+  box.innerHTML = `<p class="muted detail-intro">Her pazartesi 09:00'da bilgisayarındaki klasörlerden güncellenir. Detay için karta dokun.</p>` + (data.length ? data.map((p) => `
+    <div class="proj">
       <button class="proj-head">
         <div style="flex:1;min-width:0">
           <div class="pn">${esc(p.name)}<span class="badge-st st-${esc(p.status)}">${ST[p.status] || esc(p.status)}</span></div>
@@ -900,33 +1056,206 @@ async function loadProjects() {
         <h4>Sıradaki adımlar</h4>${list(p.next_steps)}
         ${p.folder ? `<div class="src">📂 ${esc(p.folder)}</div>` : ""}
       </div>
-    </div>`).join("")
-    : `<p class="muted">Henüz proje yok. Projelerin her pazartesi otomatik güncellenecek.</p>`;
+    </div>`).join("") : `<p class="muted">Henüz proje yok.</p>`);
 }
-$("#project-list").addEventListener("click", (e) => {
+$("#detail-body").addEventListener("click", (e) => {
   const h = e.target.closest(".proj-head");
   if (h) h.parentElement.classList.toggle("open");
+  const go = e.target.closest("[data-go]");
+  if (go) showView(go.dataset.go);
+  const plan = e.target.closest("[data-plan]");
+  if (plan) { showView("sy-gezi"); setTimeout(() => { $("#trip-search").value = plan.dataset.plan; $("#trip-search").dispatchEvent(new Event("input")); $("#trip-search").focus(); }, 50); }
 });
 
-// ---------- Atanan işler (Çalışmalar sitesi) ----------
-async function loadWork() {
-  const [{ data: tasks, error }, { data: sum }] = await Promise.all([
-    db.from("work_tasks").select("*").order("sort"),
-    db.from("work_summary").select("*").maybeSingle(),
-  ]);
-  if (error) { console.error(error); $("#work-list").innerHTML = `<p class="muted">İşler yüklenemedi.</p>`; return; }
-  $("#work-summary").textContent = sum?.line
-    ? `${sum.line} (son kontrol ${new Date(sum.synced_at).toLocaleDateString("tr-TR")})`
-    : "";
-  const stCls = (s) => (s === "Beklemede" ? "st-bekliyor" : "st-aktif");
-  $("#work-list").innerHTML = tasks.length ? tasks.map((t) => `
-    <a class="wt ${t.priority === "Yüksek" ? "high" : ""}" href="${esc(t.url)}" target="_blank" rel="noopener">
-      <div class="wt-top"><span class="no">#${t.ext_no}</span><span class="tt">${esc(t.title)}</span></div>
-      <div class="meta">
-        <span class="badge-st ${stCls(t.status)}" style="margin-left:0">${esc(t.status || "")}</span>
-        ${t.priority === "Yüksek" ? `<span class="pri">YÜKSEK</span> · ` : ""}${esc(t.type || "")} · ${esc(t.hours || "")}
-        · Planlanan bitiş ${esc(t.planned_end || "—")}${t.due ? ` · <b style="color:var(--danger)">Termin ${esc(t.due)}</b>` : ""}
-      </div>
-      ${t.note ? `<div class="note">💬 ${esc(t.note)}</div>` : ""}
-    </a>`).join("") : `<p class="muted">Açık iş yok 🎉</p>`;
+// --- Seyahat özeti ---
+async function upcomingBlocks() {
+  const hols = await fetchHolidays();
+  const today = tms(todayStr());
+  return buildBlocks(hols).filter((b) => b.s >= today);
 }
+async function renderTravelDash(grid) {
+  const [blocks, { data: trips }, { data: places }] = await Promise.all([
+    upcomingBlocks().catch(() => []),
+    db.from("trips").select("place,start_date,end_date,country_code").order("start_date", { ascending: true, nullsFirst: false }),
+    db.from("list_items").select("title,status").eq("list", "yer"),
+  ]);
+  const want = (places || []).filter((p) => p.status === "istiyorum");
+  const been = (places || []).filter((p) => p.status === "tamam");
+  const next = blocks[0];
+  const daysLeft = next ? Math.ceil((next.s - tms(todayStr())) / DAYMS) : null;
+  const bestTip = blocks.map((b) => ({ b, t: b.tips[0] })).find((x) => x.t);
+  const futureTrips = (trips || []).filter((t) => !t.start_date || t.start_date >= todayStr());
+  grid.innerHTML = [
+    tile({ view: "sy-oneri", icon: "💡", title: "Öneriler", num: bestTip ? `${bestTip.t.len} gün` : "—",
+      prev: bestTip ? `${esc(bestTip.b.name)}: ${bestTip.t.k} gün izinle ${bestTip.t.len} gün tatil${want[0] ? `. ${esc(want[0].title)}'ya ne dersin?` : ""}` : "Öneri hazırlanıyor" }),
+    tile({ view: "sy-gezi", icon: "🧭", title: "Gezi planla", num: "＋", prev: "Bir yer ara, en iyi ayları ve orada yapılabilecekleri gör" }),
+    tile({ view: "sy-planlar", icon: "🗂", title: "Seyahat planlarım", num: futureTrips.length, numCls: "calm",
+      prev: futureTrips.length ? futureTrips.slice(0, 2).map((t) => `${flag(t.country_code)} ${esc(t.place)}${t.start_date ? " · " + niceDate(t.start_date) : ""}`).join("<br>") : "Henüz plan yok" }),
+    tile({ view: "sy-bilet", icon: "🎫", title: "Uygun biletler", num: "Yakında", soon: true, prev: "Uçak ve konaklama fiyatları, fırsat bildirimi" }),
+    tile({ view: "sy-tatil", icon: "🗓", title: "Tatil takvimi", num: daysLeft != null ? `${daysLeft} gün` : "—",
+      prev: next ? `Sıradaki: ${esc(next.name)} (${fmtRange(next.hs, next.he)})` : "" }),
+    tile({ view: "sy-yerler", icon: "📍", title: "Yerlerim", num: `${want.length} / ${been.length}`, numCls: "calm",
+      prev: `${want.length} gitmek istediğin, ${been.length} gittiğin yer` }),
+  ].join("");
+}
+
+async function renderTravelSuggestions() {
+  const [blocks, { data: places }] = await Promise.all([
+    upcomingBlocks().catch(() => []),
+    db.from("list_items").select("title").eq("list", "yer").eq("status", "istiyorum").order("created_at"),
+  ]);
+  const want = places || [];
+  const cards = blocks.filter((b) => b.tips.length || b.len >= 4).slice(0, 8).map((b, i) => {
+    const t = b.tips[0];
+    const place = want.length ? want[i % want.length].title : null;
+    const range = t ? fmtRange(t.s, t.e) : fmtRange(b.s, b.e);
+    const len = t ? t.len : b.len;
+    return `<div class="sugg-card">
+      <div class="sc-t">🗓 ${esc(b.name)}</div>
+      <div class="sc-d">${t ? `<b>${t.k} gün izin</b> alırsan <b>${len} gün</b> tatil: ${range}.` : `${len} gün tatil: ${range}.`}
+      ${place ? `<br>✈️ Gitmek istediğin yerlerden <b>${esc(place)}</b> için güzel bir fırsat olabilir. Gitmek ister misin?` : `<br>✈️ Gitmek istediğin yerleri "Yerlerim"e eklersen buraya öneri olarak gelir.`}</div>
+      <div class="sc-b">${place ? `<button data-plan="${esc(place)}">${esc(place)} için gezi planla ›</button>` : `<button data-go="sy-yerler">Yerlerime git ›</button>`}</div>
+    </div>`;
+  });
+  $("#detail-body").innerHTML = `<p class="muted detail-intro">Resmi tatillere ve gitmek istediğin yerlere göre öneriler. Bilet fiyatları da yakında burada olacak.</p>` +
+    (cards.join("") || `<p class="muted">Şu an öneri yok.</p>`);
+}
+
+// ---------- IMDb CSV içe aktarma ----------
+function parseCSV(text) {
+  const rows = []; let row = [], cur = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') q = false;
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(cur); cur = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cur); rows.push(row); row = []; cur = ""; }
+    else cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim()));
+}
+$("#imdb-file").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const msg = $("#imdb-msg");
+  msg.textContent = "Okunuyor…";
+  try {
+    const rows = parseCSV(await f.text());
+    const head = rows.shift().map((h) => h.trim().toLowerCase());
+    const ti = head.indexOf("title"), ri = head.indexOf("your rating"), di = head.indexOf("date rated"), yi = head.indexOf("year"), ty = head.indexOf("title type");
+    if (ti < 0) throw new Error("Bu dosyada film adı sütunu bulamadım. IMDb'den 'Export' ile indirdiğin dosyayı seçtiğinden emin ol.");
+    const { data: existing } = await db.from("list_items").select("title").eq("list", "film");
+    const have = new Set((existing || []).map((x) => x.title.toLowerCase()));
+    const toAdd = [];
+    for (const r of rows) {
+      const title = (r[ti] || "").trim();
+      if (!title || have.has(title.toLowerCase())) continue;
+      if (ty >= 0 && /episode/i.test(r[ty] || "")) continue;
+      have.add(title.toLowerCase());
+      const rating10 = ri >= 0 ? Number(r[ri]) : 0;
+      const seen = rating10 > 0;
+      toAdd.push({
+        list: "film", title, status: seen ? "tamam" : "istiyorum",
+        rating: seen ? Math.max(1, Math.min(5, Math.round(rating10 / 2))) : null,
+        done_on: seen && di >= 0 && /^\d{4}-\d{2}-\d{2}$/.test(r[di] || "") ? r[di] : (seen ? todayStr() : null),
+        note: yi >= 0 && r[yi] ? `IMDb · ${r[yi]}` : "IMDb",
+      });
+    }
+    for (let i = 0; i < toAdd.length; i += 200) {
+      const { error } = await db.from("list_items").insert(toAdd.slice(i, i + 200));
+      if (error) throw error;
+    }
+    msg.textContent = toAdd.length ? `${toAdd.length} film listene eklendi ✓` : "Yeni film yok, hepsi zaten listende.";
+    e.target.value = "";
+    loadItems();
+  } catch (err) {
+    console.error(err);
+    msg.textContent = err.message || "Dosya okunamadı.";
+  }
+});
+
+// ---------- Gece gökyüzü ----------
+(function sky() {
+  const c = $("#sky");
+  const ctx = c.getContext("2d");
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let stars = [], W = 0, H = 0, dpr = 1, bg = null;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    c.width = W * dpr; c.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Arka plan: tepede neredeyse siyah, ufka doğru derin gece mavisi
+    bg = document.createElement("canvas");
+    bg.width = c.width; bg.height = c.height;
+    const b = bg.getContext("2d");
+    b.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const g = b.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#01030b");
+    g.addColorStop(0.55, "#030a22");
+    g.addColorStop(1, "#071637");
+    b.fillStyle = g; b.fillRect(0, 0, W, H);
+    // Hafif samanyolu bulutu
+    const mw = b.createRadialGradient(W * 0.7, H * 0.25, 0, W * 0.7, H * 0.25, Math.max(W, H) * 0.6);
+    mw.addColorStop(0, "rgba(90,120,190,0.10)");
+    mw.addColorStop(0.5, "rgba(40,70,140,0.05)");
+    mw.addColorStop(1, "rgba(0,0,0,0)");
+    b.fillStyle = mw; b.fillRect(0, 0, W, H);
+    const n = Math.round((W * H) / 2600);
+    stars = Array.from({ length: n }, () => {
+      const big = Math.random() < 0.06;
+      const tint = Math.random();
+      return {
+        x: Math.random() * W, y: Math.random() * H,
+        r: big ? 1.1 + Math.random() * 0.9 : 0.25 + Math.random() * 0.75,
+        base: big ? 0.75 : 0.25 + Math.random() * 0.55,
+        amp: 0.25 + Math.random() * 0.6,
+        speed: 0.4 + Math.random() * 1.8,
+        phase: Math.random() * Math.PI * 2,
+        color: tint < 0.12 ? "200,225,255" : tint < 0.2 ? "255,236,210" : tint < 0.28 ? "180,255,245" : "255,255,255",
+        big,
+      };
+    });
+  }
+  let shoot = null;
+  function frame(t) {
+    const s = t / 1000;
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(bg, 0, 0, W, H);
+    for (const st of stars) {
+      // Her yıldız kendi hızında parlayıp söner, bazen neredeyse kaybolur
+      const tw = Math.sin(s * st.speed + st.phase) * Math.sin(s * st.speed * 0.37 + st.phase * 2);
+      const a = Math.max(0, Math.min(1, st.base + st.amp * tw));
+      ctx.globalAlpha = a;
+      ctx.fillStyle = `rgb(${st.color})`;
+      ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2); ctx.fill();
+      if (st.big && a > 0.6) {
+        ctx.globalAlpha = (a - 0.6) * 0.9;
+        const g = ctx.createRadialGradient(st.x, st.y, 0, st.x, st.y, st.r * 5);
+        g.addColorStop(0, `rgba(${st.color},0.5)`); g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(st.x, st.y, st.r * 5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // Ara sıra kayan yıldız
+    if (!shoot && Math.random() < 0.0015) shoot = { x: Math.random() * W * 0.8, y: Math.random() * H * 0.4, life: 0 };
+    if (shoot) {
+      shoot.life += 1;
+      const len = 90, p = shoot.life / 45;
+      const x = shoot.x + p * 260, y = shoot.y + p * 120;
+      const g = ctx.createLinearGradient(x, y, x - len, y - len * 0.46);
+      g.addColorStop(0, "rgba(255,255,255,0.9)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.globalAlpha = 1 - p; ctx.strokeStyle = g; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - len, y - len * 0.46); ctx.stroke();
+      if (p >= 1) shoot = null;
+    }
+    ctx.globalAlpha = 1;
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+  requestAnimationFrame(frame);
+})();

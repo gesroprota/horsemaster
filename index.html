@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <canvas id="sky" aria-hidden="true"></canvas>
   <!-- Giriş ekranı -->
   <section id="auth" class="screen hidden">
     <div class="auth-card">
@@ -33,9 +34,10 @@
 
   <!-- Uygulama -->
   <section id="app" class="screen hidden">
-    <div class="sky" aria-hidden="true"></div>
+    
     <header class="top">
       <button id="menu-btn" aria-label="Menü">☰</button>
+      <button id="back-btn" class="hidden" aria-label="Geri">‹</button>
       <h2 id="page-title">Günlük</h2>
     </header>
 
@@ -59,14 +61,6 @@
     <main>
       <!-- GÜNLÜK -->
       <div id="tab-gunluk" class="tab">
-        <div id="projects" class="hidden">
-          <h3>📋 Bana atanan işler</h3>
-          <p id="work-summary" class="muted" style="margin:0 4px 6px"></p>
-          <div id="work-list"></div>
-          <h3>📁 Projelerim</h3>
-          <div id="project-list"></div>
-          <h3>📝 Günlük iş notlarım</h3>
-        </div>
         <div class="day-nav">
           <button id="day-prev" aria-label="Önceki gün">‹</button>
           <input type="date" id="day-input">
@@ -111,7 +105,7 @@
           <button type="button" data-v="yer">📍 Yer</button>
         </div>
 
-        <div id="trip-area" class="hidden">
+        <div id="trip-plan-block" class="lsec hidden">
           <h3>🧭 Gezi planla</h3>
           <div class="card">
             <div class="search-wrap">
@@ -160,17 +154,25 @@
             </div>
           </div>
 
+        </div>
+        <div id="trip-list-block" class="lsec hidden">
           <h3>🗂 Planlarım</h3>
           <ul id="trip-list" class="items"></ul>
         </div>
 
-        <div id="holidays" class="hidden">
+        <div id="holidays" class="lsec hidden">
           <h3>🗓 Tatil takvimi</h3>
           <p class="muted" style="margin:0 4px 6px">Resmi tatiller, bayramlar ve birkaç gün izinle tatili nasıl uzatabileceğin.</p>
           <div id="holiday-list"></div>
-          <h3>📍 Yerlerim</h3>
         </div>
+        <div id="places-block" class="lsec">
         <div id="list-note" class="card soon-banner hidden"></div>
+        <div id="imdb-box" class="card hidden">
+          <b>🎞 IMDb listeni içe aktar</b>
+          <p class="muted" style="margin:6px 0">IMDb'de listenin ya da izleme listenin sayfasında üç noktaya → <b>Export</b> de, inen .csv dosyasını burada seç. Puan verdiğin filmler "İzledim" olarak, diğerleri "İzlemek istiyorum" olarak eklenir.</p>
+          <input id="imdb-file" type="file" accept=".csv,text/csv">
+          <p id="imdb-msg" class="msg"></p>
+        </div>
         <form id="item-form" class="card">
           <input id="item-title" type="text" placeholder="Film adı" required>
           <div class="seg small" id="item-status">
@@ -185,13 +187,27 @@
           <button type="button" data-v="tamam">Bitirdiklerim</button>
         </div>
         <ul id="item-list" class="items"></ul>
+        </div>
+      </div>
+
+      <!-- ÖZET KUTULARI -->
+      <div id="tab-dash" class="tab hidden">
+        <p id="dash-sub" class="muted" style="margin:4px 4px 10px"></p>
+        <div id="dash-grid" class="tiles"></div>
+        <div id="dash-extra"></div>
+      </div>
+
+      <!-- DETAY -->
+      <div id="tab-detail" class="tab hidden">
+        <div id="detail-body"></div>
       </div>
 
       <!-- SİNEMA -->
       <div id="tab-sinema" class="tab hidden">
         <div class="seg small" id="cinema-kind">
           <button type="button" data-v="now_playing" class="on">Vizyonda</button>
-          <button type="button" data-v="upcoming">Yakında gelecek</button>
+          <button type="button" data-v="upcoming">Yakında</button>
+          <button type="button" data-v="top_rated">En iyiler</button>
         </div>
         <p id="cinema-msg" class="muted"></p>
         <div id="cinema-grid" class="poster-grid"></div>
@@ -262,6 +278,7 @@
       <div class="row">
         <button value="close" class="ghost">Kapat</button>
         <button value="add" class="primary" id="mv-add">İzlemek istiyorum</button>
+        <button value="seen" class="primary" id="mv-seen">İzledim</button>
       </div>
     </form>
   </dialog>
